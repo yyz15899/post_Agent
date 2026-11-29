@@ -33,41 +33,16 @@
 ![Agent与向量数据库联接图](docs/images/agent-flow.svg)
 
 
-## 启动前置需求
-先在micro_user下创建.env文件 中有以下内容
-ARK_API_KEY=火山引擎中的密钥
-EMBEDDER=同上,但填的是模型名字,且必须为向量模型
-MYSQL_DSN=账号:密码@tcp(127.0.0.1:端口(一般是3306))/数据库名?charset=utf8mb4&parseTime=True&loc=Local
+## 本地运行
 
-DEEPSEEK_API_KEY= 建议使用deepseek官方密钥,防止msg格式不一
-MODEL_LLM=填deepseek模型名称
-JWT_SECRET=随便取,启动时会从env中读取
-
-
-## 启动顺序
-
-启动mysql 且确保已经创建了对应表(env中的MYSQL_DSN)
-建表语句见 sql/init.sql    网关启动时会自动创建或迁移 post_sync_tasks 表。
-(先进入对应数据库  use 前文DSN中的库名)
-建议使用mysql8  
-
-启动docker (需要自行准备docker并启动 Milvus)
-启动milvus 可以直接用默认default
-
-
-cd micro_user (项目根目录)
+参考[仓库启动说明](../README.md#windows-本地启动)，在 `micro_user` 目录配置 `.env` 并启动 Compose。然后分别启动用户服务和网关。
 
 ```powershell
 go run ./usersvr
 ```
 
-打开另一个终端
-
 ```powershell
 go run ./gateway
 ```
 
-
-
-
-
+单帖补写用 `go run ./cmd/reindexpost -id 1`，其中 `1` 替换为实际帖子 ID。投票和 Worker 压测见 [bench/README.md](../bench/README.md)。

@@ -1,0 +1,15 @@
+{
+    "run_id":  "official-custom-20261117-134326-423",
+    "started_at":  "2026-11-17T13:43:26.4246122+08:00",
+    "finished_at":  "2026-11-17T13:43:57.5783082+08:00",
+    "post_id":  120,
+    "k6_exit_code":  0,
+    "start_rps":  20,
+    "target_rps":  20,
+    "ramp_seconds":  10,
+    "hold_seconds":  20,
+    "planned_votes_approx":  600,
+    "max_scheduled_votes":  600,
+    "profile":  "ramp 20/s -\u003e 20/s over 10s; hold 20s",
+    "note":  "Short boundary exploration, not sustained capacity. Same request, thresholds and VU pool as round 1. Whole-run percentiles mix stages. Drain is observed manually."
+}

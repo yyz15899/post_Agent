@@ -12,7 +12,7 @@ import (
 )
 
 // 监视(返回)所有没有入库成功的task列表
-func ListenDuePostSyncTack(ctx context.Context, limit int) ([]model.PostSyncTask, error) {
+func ListDuePostSyncTasks(ctx context.Context, limit int) ([]model.PostSyncTask, error) {
 	var tasks []model.PostSyncTask
 	err := DB.WithContext(ctx).
 		Order("re_time ASC").
@@ -59,7 +59,7 @@ func MarkPostSyncTaskDone(ctx context.Context, taskid int) error {
 // ------------------------------------
 
 // 同步redis
-func ListenPostVoteTask(ctx context.Context, limit int, lease time.Duration, claimtoken string) ([]model.PostVoteSyncTask, error) {
+func ClaimPostVoteSyncTasks(ctx context.Context, limit int, lease time.Duration, claimtoken string) ([]model.PostVoteSyncTask, error) {
 
 	var tasks []model.PostVoteSyncTask
 	err := DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

@@ -28,9 +28,6 @@ func (p *AgentHandler) AgentChat(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"msg": "输入内容不合法"})
 		return
 	}
-	// // 设置超时
-	// authctx, authcancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-	// defer authcancel()
 	//设置为30s上下文
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
@@ -66,7 +63,7 @@ func (p *AgentHandler) AgentChat(c *gin.Context) {
 
 		// 客户端还没有响应时
 		switch {
-		case errors.Is(err, service.MessageEmpty):
+		case errors.Is(err, service.ErrMessageEmpty):
 			log.Printf("输入信息为空")
 			c.JSON(http.StatusBadRequest, gin.H{"msg": "问题不能为空"})
 			return
@@ -83,23 +80,3 @@ func (p *AgentHandler) AgentChat(c *gin.Context) {
 	c.Writer.Flush()
 
 }
-
-// func (p *AgentHandler) TestStream(c *gin.Context) {
-// 	c.Header("Content-Type", "text/event-stream")
-// 	c.Header("Cache-Control", "no-cache")
-
-// 	parts := []string{"第一段:哈哈哈", "第二段:嘻嘻"}
-// 	index := 0
-
-// 	c.Stream(func(w io.Writer) bool {
-// 		if index >= len(parts) {
-// 			return false // 返回false就停止
-// 		}
-// 		if index > 0 {
-// 			time.Sleep(time.Second)
-// 		}
-// 		c.SSEvent("chunk", parts[index])
-// 		index++
-// 		return true // 返回true就继续调用
-// 	})
-// }

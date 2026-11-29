@@ -5,7 +5,6 @@ import (
 	"log"
 	"math"
 	"micro_user/gateway/service"
-	"micro_user/pb"
 	"net/http"
 	"time"
 
@@ -16,14 +15,13 @@ import (
 )
 
 type MonitoringHandler struct {
-	Cli            pb.UserServiceClient
 	pending        prometheus.Gauge
 	pendingSuccess prometheus.Gauge
 	metrics        http.Handler
 	VoteStages     *VoteStageMetrics
 }
 
-func NewMonitorHandler(client pb.UserServiceClient) *MonitoringHandler {
+func NewMonitorHandler() *MonitoringHandler {
 	// Register once when constructing this Handler, not on every HTTP request.
 	registry := prometheus.NewRegistry() // 创建空注册表(后续从中收集数据)
 	// 创建仪表(可升降或直接赋值的数值指标)
@@ -46,7 +44,6 @@ func NewMonitorHandler(client pb.UserServiceClient) *MonitoringHandler {
 	)
 	voteStages := NewVoteStageMetrics(registry)
 	return &MonitoringHandler{
-		Cli:            client,
 		pending:        pending,
 		pendingSuccess: pendingSuccess,
 		metrics:        promhttp.HandlerFor(registry, promhttp.HandlerOpts{}), // 从指定注册表收集指标并生成prometheus能读的响应

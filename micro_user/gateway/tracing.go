@@ -2,7 +2,8 @@ package main
 
 import (
 	"context"
-	"log"
+	"fmt"
+	"micro_user/internal/telemetry"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -11,55 +12,21 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
-// 初始化OpenTelemetry
-
-// 选择导出方式(将采集到的数据发送到外部)
-func newExporter(ctx context.Context) (sdktrace.SpanExporter, error) {
-	exporter, err := otlptracegrpc.New(ctx) // 从env中读取配置OTEL_EXPORTER_OTLP_TRACES_ENDPOIN()
+func InitTracer(ctx context.Context) (*sdktrace.TracerProvider, error) {
+	res, err := resource.Merge(resource.Default(), resource.NewWithAttributes(
+		semconv.SchemaURL, semconv.ServiceName(telemetry.GatewayName),
+	))
 	if err != nil {
-		log.Printf("创建Exporter失败:%v", err)
-		return nil, err
+		return nil, fmt.Errorf("创建 trace resource: %w", err)
 	}
-	return exporter, nil
-}
-
-// 配置追踪管理器
-func newTraceProvider(exp sdktrace.SpanExporter) *sdktrace.TracerProvider {
-	r, err := resource.Merge(
-		resource.Default(),
-		resource.NewWithAttributes(
-			semconv.SchemaURL,
-			semconv.ServiceName("otle_test"), // 后续在追踪平台中据此识别服务
-		),
+	exporter, err := otlptracegrpc.New(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("创建 OTLP exporter: %w", err)
+	}
+	provider := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exporter),
+		sdktrace.WithResource(res),
 	)
-	if err != nil {
-		log.Printf("配置失败")
-	}
-	return sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exp), // 批量导出追踪数据,减少流式开销
-		sdktrace.WithResource(r),  // 追加配置信息
-	)
-}
-
-// 初始化
-func InitOtle(ctx context.Context) (*sdktrace.TracerProvider, error) {
-	exp, err := newExporter(ctx)
-	if err != nil {
-		log.Fatalf("failed to initialize exporter: %v", err)
-		return nil, err
-	}
-	// 创建跟踪器
-	tp := newTraceProvider(exp)
-
-	otel.SetTracerProvider(tp) // 注册全局provider
-
-	return tp, nil
-	// 设置追踪器
-	// tracer := tp.Tracer("otle_test")
-
-	// 创建span
-	// ctx, span := tracer.Start(ctx, "span01") // 创建新的ctx,将流程串起来
-
-	// 结束span
-	// defer span.End()
+	otel.SetTracerProvider(provider)
+	return provider, nil
 }

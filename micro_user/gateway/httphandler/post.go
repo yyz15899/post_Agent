@@ -7,6 +7,7 @@ import (
 	"micro_user/gateway/dao"
 	"micro_user/gateway/model"
 	"micro_user/gateway/service"
+	"micro_user/internal/telemetry"
 	"net/http"
 	"strconv"
 	"time"
@@ -83,7 +84,7 @@ func (p *PostHandler) SearchPosts(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 	defer cancel()
 	posts, err := service.SearchPosts(ctx, keyword)
-	if errors.Is(err, service.KeywordEmpty) {
+	if errors.Is(err, service.ErrKeywordEmpty) {
 		log.Printf("关键词为空")
 		c.JSON(http.StatusBadRequest, gin.H{"msg": "关键词不能为空"})
 		return
@@ -104,7 +105,7 @@ func (p *PostHandler) VotePost(c *gin.Context) { // 只需要userid 不需要get
 	ctx := c.Request.Context()
 
 	// 追踪链路
-	tracer := otel.Tracer("gateway_vote")
+	tracer := otel.Tracer(telemetry.GatewayName)
 
 	post_id := c.Param("id") // 收到路径参数(postid)
 	i := new(model.Direction)
@@ -119,7 +120,6 @@ func (p *PostHandler) VotePost(c *gin.Context) { // 只需要userid 不需要get
 		c.JSON(http.StatusBadRequest, gin.H{"msg": "帖子id必须为正整数"})
 		return
 	}
-	// stageStarted := time.Now()	耗时计算
 	int_uid := c.GetInt64("user_id")
 	if int_uid <= 0 {
 		c.AbortWithStatusJSON(http.StatusInternalServerError,
@@ -169,13 +169,6 @@ func (p *PostHandler) VotePost(c *gin.Context) { // 只需要userid 不需要get
 // 总耗时
 func (p *PostHandler) VoteTiming() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// 只统计点赞接口
-		if c.Request.Method != http.MethodPost ||
-			c.FullPath() != "/api/posts/:id/vote" {
-			c.Next()
-			return
-		}
-
 		started := time.Now()
 
 		defer func() {

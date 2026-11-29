@@ -36,8 +36,6 @@ func Chat(ctx context.Context, messages []*schema.Message, tools []*schema.ToolI
 	}
 
 	// 使用可以调用工具的model,返回模型输出
-	// 非流式
-	// resp, err := toolmodel.Generate(ctx, messages)
 	// 流式
 	resp, err := toolmodel.Stream(ctx, messages)
 	if err != nil {
@@ -46,5 +44,4 @@ func Chat(ctx context.Context, messages []*schema.Message, tools []*schema.ToolI
 	}
 
 	return resp, nil
-	// return resp, nil
 }

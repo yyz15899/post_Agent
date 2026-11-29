@@ -2,15 +2,23 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"micro_user/gateway/dao"
 	"micro_user/gateway/httphandler"
 	"micro_user/gateway/middleware"
 	"micro_user/gateway/rag"
 	"micro_user/gateway/service"
+	"micro_user/internal/telemetry"
 	"micro_user/pb"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -19,119 +27,163 @@ import (
 )
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context) error {
 	if err := godotenv.Load(".env"); err != nil {
-		log.Fatalf("加载配置失败：%v", err)
+		return fmt.Errorf("加载配置: %w", err)
 	}
-	secret := os.Getenv("JWT_SECRET") // 获取本地密钥
+	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
-		log.Printf("jwt 为空")
-		return
+		return errors.New("缺少 JWT_SECRET")
 	}
+
 	con, err := grpc.NewClient("127.0.0.1:8973", grpc.WithTransportCredentials(insecure.NewCredentials()))
-	// 数据库初始化
+	if err != nil {
+		return fmt.Errorf("初始化用户服务客户端: %w", err)
+	}
+	defer con.Close()
+	client := pb.NewUserServiceClient(con)
+
 	if err := dao.InitDB(); err != nil {
-		log.Fatalf("数据库初始化失败: %v", err)
+		return fmt.Errorf("初始化 MySQL: %w", err)
 	}
+	sqlDB, err := dao.DB.DB()
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("获取 MySQL 连接池: %w", err)
 	}
-	// redis初始化
-	err = dao.InitRdb()
+	defer sqlDB.Close()
+
+	startupCtx, cancelStartup := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelStartup()
+	if err := dao.InitRedis(startupCtx); err != nil {
+		return fmt.Errorf("初始化 Redis: %w", err)
+	}
+	defer dao.RDB.Close()
+	milvus, err := rag.NewMilvusClient(startupCtx)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("初始化 Milvus: %w", err)
 	}
-	defer con.Close() // 在下面匿名goroutine执行结束后执行
-	// 后台trace
-	tp, err := InitOtle(context.Background())
-	if err != nil {
-		log.Fatal(err)
-	}
-	// 创建一个追踪器
-	tracer := tp.Tracer("gateway_vote")
-	// 关闭追踪
 	defer func() {
-		_ = tp.Shutdown(context.Background())
+		closeCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := milvus.Close(closeCtx); err != nil {
+			log.Printf("关闭 Milvus: %v", err)
+		}
 	}()
-
-	// 创建grpc client
-	cli := pb.NewUserServiceClient(con)
-	// 创建milvus client
-	mil_cli, err := rag.NewMilvusClient(context.Background())
+	embedder, err := rag.NewEmbedder(startupCtx)
 	if err != nil {
-		log.Printf("网关初始化 NewMilvusClient失败:%v", err)
-		return
+		return fmt.Errorf("初始化向量模型: %w", err)
 	}
-	defer mil_cli.Close(context.Background()) // 关闭client连接
-	embedder, err := rag.NewEmbedder(context.Background())
+	indexer, err := rag.NewIndexer(startupCtx, "post_docs", embedder)
 	if err != nil {
-		log.Printf("网关embedder初始化失败:%v", err)
-		return
+		return fmt.Errorf("初始化索引器: %w", err)
 	}
-	indexer, err := rag.NewIndexer(context.Background(), "post_docs", embedder)
+	retriever, err := rag.NewRetriever(startupCtx, "post_docs", embedder)
 	if err != nil {
-		log.Printf("网关indexer初始化失败:%v", err)
-		return
+		return fmt.Errorf("初始化检索器: %w", err)
 	}
-	retriever, err := rag.NewRetriever(context.Background(), "post_docs", embedder)
+	tp, err := InitTracer(startupCtx)
 	if err != nil {
-		log.Printf("网关retriever初始化失败:%v", err)
-		return
-	} // 存入retriever
-
-	var wg sync.WaitGroup
-	wg.Add(2)
-	workerCtx, stopWorker := context.WithCancel(context.Background())
-	workerDone := make(chan struct{})
-	go func() {
-		// defer close(workerDone) // Ⅹ RunPostSyncWorker退出执行,	开始执行close()
-		defer wg.Done()
-		service.RunPostSyncWorker(workerCtx, indexer) // indexer中使用的是milvusclient
-	}()
-	go func() {
-		defer wg.Done()
-		service.RunPostVoteSyncWorker(workerCtx)
-	}()
-	go func() {
-		wg.Wait()
-		close(workerDone)
-	}()
+		return fmt.Errorf("初始化 tracing: %w", err)
+	}
 	defer func() {
-		stopWorker() // 通知workerctx关闭
-		<-workerDone // Ⅹ处执行close()后,这里才能接收到,执行完毕后,开始执行上面的defer
+		// serveGateway 结束后再刷新 Worker 和 HTTP 请求留下的 span。
+		flushCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := tp.Shutdown(flushCtx); err != nil {
+			log.Printf("Trace 刷新失败: %v", err)
+			return
+		}
+		log.Print("Trace 已刷新")
 	}()
 
-	MonitoringHandler := httphandler.NewMonitorHandler(cli)
-	postHandler := httphandler.NewPostHandler(MonitoringHandler.VoteStages)
+	monitor := httphandler.NewMonitorHandler()
+	postHandler := httphandler.NewPostHandler(monitor.VoteStages)
 	agentHandler := httphandler.NewAgentHandler(retriever)
-	userHandler := httphandler.NewUserHandler(cli)
+	userHandler := httphandler.NewUserHandler(client)
+	auth := middleware.AuthInterceptor(client, []byte(secret))
 
-	// 注册中间件
-	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
-	// r.Use(middleware.AuthInterceptor(cli)) // 全局注册
+	router := gin.New()
+	router.Use(gin.Logger(), gin.Recovery())
+	router.POST("/api/signup", userHandler.Signup)
+	router.POST("/api/signin", userHandler.Signin)
+	router.GET("/api/posts/:id", postHandler.GetPostByID)
+	router.GET("/api/posts", postHandler.SearchPosts)
+	protected := router.Group("/api", auth)
+	protected.POST("/posts/:id/vote", postHandler.VoteTiming(), middleware.TracingSpan(tp.Tracer(telemetry.GatewayName)), postHandler.VotePost)
+	protected.GET("/getsc/:pid", postHandler.GetScoreByID)
+	protected.GET("/getsc/:pid/user", postHandler.GetMyVote)
+	protected.GET("/getinfo", userHandler.GetInfo)
+	protected.POST("/posts", postHandler.CreatePost)
+	protected.POST("/agent/chat", agentHandler.AgentChat)
+	router.GET("/metrics", monitor.CountPendingPostVoteSyncTasks)
 
-	// r := gin.Default()		 使用默认中间件
-	// 接口路由
-	r.POST("/api/signup", userHandler.Signup)
-	r.POST("/api/signin", userHandler.Signin)
-	r.GET("/api/posts/:id", postHandler.GetPostByID)
-	r.GET("/api/posts", postHandler.SearchPosts)
+	server := &http.Server{
+		Addr:              "127.0.0.1:8081",
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return fmt.Errorf("监听网关地址: %w", err)
+	}
+	cancelStartup()
+	return serveGateway(ctx, server, listener, func(workerCtx context.Context) {
+		var workers sync.WaitGroup
+		workers.Go(func() { service.RunPostSyncWorker(workerCtx, indexer) })
+		workers.Go(func() { service.RunPostVoteSyncWorker(workerCtx) })
+		workers.Wait()
+	})
+}
 
-	r.POST("api/posts/:id/vote", postHandler.VoteTiming(), middleware.TraceingSpan(tracer), middleware.VoteAuth([]byte(secret)), postHandler.VotePost)
+func serveGateway(ctx context.Context, server *http.Server, listener net.Listener, runWorkers func(context.Context)) error {
+	// HTTP 排空期间保留 Worker，已接收的请求仍可正常提交任务。
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	defer stopWorkers()
+	workersDone := make(chan struct{})
+	go func() {
+		defer close(workersDone)
+		runWorkers(workerCtx)
+	}()
 
-	// 需要JWT的接口(路由组)
-	authenticated := r.Group("/api")
-	authenticated.Use(
-		postHandler.VoteTiming(), // 执行完的next()执行鉴权
-		middleware.AuthInterceptor(cli),
-	)
-	authenticated.GET("/getsc/:pid", postHandler.GetScoreByID)   // 查看post总票数
-	authenticated.GET("/getsc/:pid/user", postHandler.GetMyVote) // 查看当前用户投票方向
-	authenticated.GET("/getinfo", userHandler.GetInfo)
-	authenticated.POST("/posts", postHandler.CreatePost)
-	// authenticated.POST("/posts/:id/vote", postHandler.VoteTiming(), middleware.VoteAuth([]byte(secret)), postHandler.VotePost)
-	authenticated.POST("/agent/chat", agentHandler.AgentChat)
-	// 监控pending接口
-	r.GET("/metrics", MonitoringHandler.CountPendingPostVoteSyncTasks)
-	r.Run(":8081")
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.Serve(listener) }()
+	log.Printf("HTTP 网关监听 %s", listener.Addr())
+
+	var err error
+	select {
+	case <-ctx.Done():
+		log.Print("收到退出信号")
+	case listenErr := <-serveErr:
+		if !errors.Is(listenErr, http.ErrServerClosed) {
+			err = fmt.Errorf("HTTP 服务退出: %w", listenErr)
+		}
+	}
+
+	// 退出信号已取消 ctx，等待在途请求需要单独的超时上下文。
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdownErr := server.Shutdown(shutdownCtx)
+	cancelShutdown()
+	if shutdownErr != nil { // 5s后 还有任务没有执行完 直接close强制关机
+		err = errors.Join(err, fmt.Errorf("等待 HTTP 请求结束: %w", shutdownErr), server.Close())
+	}
+	log.Print("HTTP 已关闭")
+
+	stopWorkers() // 前面服务关停后(5s可能没有执行完),通知worker关闭
+	workerTimer := time.NewTimer(2 * time.Second)
+	defer workerTimer.Stop()
+	select {
+	case <-workersDone:
+		log.Print("Worker 已退出")
+	case <-workerTimer.C:
+		err = errors.Join(err, errors.New("等待 Worker 退出超时，未完成的投票任务将在租约到期后重新领取"))
+	}
+	return err
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"micro_user/gateway/model"
+	"micro_user/internal/telemetry"
 	"strconv"
 	"time"
 
@@ -32,8 +33,8 @@ func Vote(ctx context.Context, userid int64, postid int64, direction int, versio
 	}
 	// 脚本内部计算执行ZADD等操作	同步了目前实际得分
 	args := []any{uid, pid, direction, version}
-	tricer := otel.Tracer("name_gateway")
-	runCtx, runspan := tricer.Start(ctx, "执行lua写入redis操作")
+	tracer := otel.Tracer(telemetry.GatewayName)
+	runCtx, runspan := tracer.Start(ctx, "执行lua写入redis操作")
 	delta, err := voteScript.Run(runCtx, RDB, keys, args...).Int64()
 	if err != nil {
 		runspan.RecordError(err)
@@ -41,7 +42,7 @@ func Vote(ctx context.Context, userid int64, postid int64, direction int, versio
 	}
 	runspan.End()
 	if err != nil && redis.HasErrorPrefix(err, voteScoreCacheMiss) { // 第一次投票发现redis中没有数据,开始尝试原子写入redis(恢复快照)
-		restoreCtx, restorespan := tricer.Start(ctx, "执行恢复快照操作")
+		restoreCtx, restorespan := tracer.Start(ctx, "执行恢复快照操作")
 		restoreerr := restorePostVoteSnapshot(restoreCtx, postid, pid, keys)
 		if restoreerr != nil {
 			restorespan.RecordError(restoreerr)
@@ -175,7 +176,7 @@ const keyPostVoteRestoreLockPre = "micro_user:post:vote_restore_lock:"
 
 // 恢复快照
 func restorePostVoteSnapshot(ctx context.Context, postid int64, pid string, keys []string) error {
-	tracer := otel.Tracer("name_gateway")
+	tracer := otel.Tracer(telemetry.GatewayName)
 	lockctx, lockspan := tracer.Start(ctx, "执行获取锁操作")
 	token, locked, err := TryLockPostVoteRestore(lockctx, postid)
 	if err == nil && !locked {

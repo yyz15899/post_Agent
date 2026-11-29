@@ -1,0 +1,86 @@
+[
+  {
+    "version": "before",
+    "users": 4,
+    "target_rps": 140,
+    "scheduled_seconds": 20,
+    "started_at": "2026-11-29T15:29:10.0317679+08:00",
+    "exited_at": "2026-11-29T15:29:31.0323774+08:00",
+    "exit_code": 0,
+    "http_200": 2799,
+    "actual_rps": 139.88759474510826,
+    "p95_ms": 16.050929999999997,
+    "p99_ms": 19.260422,
+    "dropped": 0,
+    "pending": {
+      "first": 0,
+      "final": 0,
+      "observed_ms": 5
+    },
+    "mysql_row_lock_waits": 708,
+    "mysql_row_lock_ms": 1433
+  },
+  {
+    "version": "before",
+    "users": 4,
+    "target_rps": 180,
+    "scheduled_seconds": 30,
+    "started_at": "2026-11-29T15:29:35.6151407+08:00",
+    "exited_at": "2026-11-29T15:30:06.4999360+08:00",
+    "exit_code": 0,
+    "http_200": 5399,
+    "actual_rps": 179.87067748049134,
+    "p95_ms": 21.455729999999996,
+    "p99_ms": 112.28532399999986,
+    "dropped": 0,
+    "pending": {
+      "first": 0,
+      "final": 0,
+      "observed_ms": 5
+    },
+    "mysql_row_lock_waits": 4737,
+    "mysql_row_lock_ms": 20469
+  },
+  {
+    "version": "after",
+    "users": 4,
+    "target_rps": 140,
+    "scheduled_seconds": 20,
+    "started_at": "2026-11-29T15:30:18.0487453+08:00",
+    "exited_at": "2026-11-29T15:30:38.9697570+08:00",
+    "exit_code": 0,
+    "http_200": 2799,
+    "actual_rps": 139.9103934662656,
+    "p95_ms": 15.642579999999997,
+    "p99_ms": 63.625682,
+    "dropped": 0,
+    "pending": {
+      "first": 0,
+      "final": 0,
+      "observed_ms": 8
+    },
+    "mysql_row_lock_waits": 741,
+    "mysql_row_lock_ms": 3765
+  },
+  {
+    "version": "after",
+    "users": 4,
+    "target_rps": 180,
+    "scheduled_seconds": 30,
+    "started_at": "2026-11-29T15:30:43.5582892+08:00",
+    "exited_at": "2026-11-29T15:31:14.3488618+08:00",
+    "exit_code": 0,
+    "http_200": 5399,
+    "actual_rps": 179.9153661988666,
+    "p95_ms": 20.756369999999993,
+    "p99_ms": 114.31071199999987,
+    "dropped": 0,
+    "pending": {
+      "first": 0,
+      "final": 0,
+      "observed_ms": 5
+    },
+    "mysql_row_lock_waits": 4293,
+    "mysql_row_lock_ms": 20721
+  }
+]

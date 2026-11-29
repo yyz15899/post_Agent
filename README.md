@@ -1,81 +1,64 @@
 # Post Agent
 
-一个用 Go 编写的技术论坛。用户可以注册、登录、发帖、搜帖和投票，也可以用站内 AI 根据帖子内容回答问题，打开回答引用的原帖。
+Post Agent 是一个用 Go 编写的技术论坛。用户可以发帖、搜索和投票，也可以让站内 AI 根据帖子回答问题，并打开回答引用的原帖。
 
-网关用 Gin 提供 HTTP 接口，通过 gRPC 调用用户服务。投票状态和同步任务在同一个 MySQL 事务中写入，由后台 Worker 同步至 Redis。新帖由后台索引任务写入 Milvus，Eino Agent 通过语义检索查找相关帖子，前端用 SSE 逐段显示回答。
+[本地启动](#windows-本地启动) · [压测结果](#投票压测) · [前端部署](post_agent_frontend/README.md)
 
-- [发帖与向量同步流程](micro_user/docs/images/post-sync-flow.svg)
-- [Agent 工具调用流程](micro_user/docs/images/agent-flow.svg)
-- [前端接口与 Nginx 部署说明](post_agent_frontend/README.md)
+## 核心链路
+
+- **鉴权。** Gin 网关逐次校验 JWT，在 Redis 中缓存用户名。缓存缺失时，通过 gRPC 调用用户服务查资料。网关在当前请求中把用户 ID 和资料交给后续 handler。 [鉴权中间件](micro_user/gateway/middleware/auth.go)
+- **投票与异步同步。** 一次 MySQL 事务同时更新用户的投票状态和插入同步任务，提交后返回 HTTP 200。四个 Worker 用 `FOR UPDATE SKIP LOCKED` 和任务租约分批领取，再用 Redis Lua 按用户版本更新方向和帖子净得分。缓存缺失时可从 MySQL 重建。 [投票事务和同步](micro_user/gateway/dao/vote.go) · [任务领取](micro_user/gateway/dao/task.go)
+- **检索问答。** 发帖和索引任务一起落库，由后台 Worker 向 Milvus 写入向量。Eino Agent 通过语义检索找帖，请求原帖正文时按 ID 查询 MySQL。前端用 SSE 展示流式回答。 [发帖与向量同步](micro_user/docs/images/post-sync-flow.svg) · [Agent 工具调用](micro_user/docs/images/agent-flow.svg)
+- **关停和观测。** 网关先排空 HTTP，再取消 Worker 并刷新 Trace。通过 Prometheus 查看投票任务积压，通过 Jaeger 查看请求和后台同步各阶段。 [网关入口](micro_user/gateway/main.go)
 
 ## 目录结构
 
 ```text
-micro_lhh/
+post_Agent/
 ├── micro_user/           Go 后端、数据库脚本和 Docker Compose 配置
 ├── post_agent_frontend/  前端页面、本地代理和 Nginx 示例
+├── bench/               k6 脚本和压测原始结果
 └── README.md
 ```
-
-将前端解压到与 `micro_user/` 同级的位置。解压后应能从仓库根目录找到 `post_agent_frontend/server.mjs`。
 
 ## Windows 本地启动
 
 ### 1. 准备环境
 
-安装 Docker Desktop（使用 Linux 容器和 WSL 2）、Go（满足 [go.mod](micro_user/go.mod) 中的版本要求）和 Node.js（建议 22 或更新版本）。前端没有 npm 依赖。准备火山方舟的向量模型配置和 DeepSeek 的 API 配置，用于发帖向量化与 AI 搜帖。
+安装 Docker Desktop（使用 Linux 容器和 WSL 2）、Go（满足 [go.mod](micro_user/go.mod) 中的版本要求）和 Node.js（建议 22 或更新版本）。前端没有 npm 依赖。准备火山方舟的向量模型配置和 DeepSeek 的 API 配置，用于发帖向量化与 AI 搜帖。运行压测还需要 `k6`。
 
-### 2. 配置 `micro_user/.env`
+### 2. 配置后端环境
 
-以下值是示例。用自己的本地密码、密钥和模型配置替换占位符。`MYSQL_DSN` 的密码要与现有 MySQL 用户的密码一致。已有 Docker 数据卷时，修改 `MYSQL_ROOT_PASSWORD` 不会更改库里的密码。
-
-```dotenv
-MYSQL_ROOT_PASSWORD=replace_with_local_password
-MYSQL_DSN=root:replace_with_local_password@tcp(127.0.0.1:3307)/my_db?charset=utf8mb4&parseTime=True&loc=Local
-redis.Addr=127.0.0.1:16380
-redis.pwd=
-JWT_SECRET=replace_with_a_random_secret
-ARK_API_KEY=replace_with_ark_api_key
-EMBEDDER=replace_with_ark_embedding_model_or_endpoint
-DEEPSEEK_API_KEY=replace_with_deepseek_api_key
-MODEL_LLM=replace_with_deepseek_model_name
-```
-
-项目默认 Redis 容器未设置密码，`redis.pwd` 留空。向量模型的输出维度需要与代码中的 `post_docs` 集合配置一致，目前是 **2048**。保留 `.env` 在本机，提交时只提交脱敏示例。
-
-### 3. 启动 MySQL、Redis 和 Milvus
-
-从仓库根目录进入后端目录再执行 Compose，方便它读取同目录的 `.env`。
+在仓库根目录运行一次，再编辑生成的 `micro_user/.env`。已有本地配置时直接核对对应字段。
 
 ```powershell
 cd .\micro_user
-docker compose up -d mysql redis
+Copy-Item .env.example .env
+```
+
+替换 MySQL 密码、JWT 密钥和模型配置。`MYSQL_DSN` 的密码要与现有 MySQL 用户一致。已有 Docker 数据卷时，修改 `MYSQL_ROOT_PASSWORD` 不会更改库里的密码。向量模型输出维度应为 **2048**，与 `post_docs` 集合一致。
+
+### 3. 启动依赖
+
+在 `micro_user` 目录执行。
+
+```powershell
+docker compose up -d --wait
 docker compose ps
-docker compose exec -T redis redis-cli ping
 ```
 
-MySQL 和 Redis 容器应为 `Up`，Redis 应返回 `PONG`。Windows 侧访问端口分别为 `3307` 和 `16380`。
+MySQL 首次初始化空数据卷时会执行 `sql/init.sql`，创建 `users` 和 `posts`。已有空库且缺表时，启动 MySQL 后将该脚本导入 `my_db`。投票和同步任务相关表由网关初始化。
 
-**首次使用空数据库时**，在同一个终端导入基础表。
+| 依赖 | 宿主机端口 |
+| --- | --- |
+| MySQL | 3307 |
+| Redis | 16380 |
+| Milvus | 19530 |
+| Jaeger | 4317（OTLP/gRPC）、16686（页面） |
+| Prometheus | 9090，可在 `.env` 用 `PROMETHEUS_PORT` 修改 |
+| Grafana | 13000 |
 
-```powershell
-docker compose cp .\sql\init.sql mysql:/tmp/post-agent-init.sql
-docker compose exec mysql mysql -uroot -p my_db
-```
-
-在 MySQL 提示符输入下面的命令。初始化后应能看到 `users` 和 `posts`。投票和同步任务相关的表由网关启动时创建或迁移。如果已有 `users` 和 `posts`，可以跳过导入。
-
-```sql
-SOURCE /tmp/post-agent-init.sql
-SHOW TABLES;
-EXIT;
-```
-
-在已有容器中启动 Milvus，或根据 [Milvus 官方 Windows 安装指南](https://milvus.io/docs/install_standalone-windows.md) 单独启动 Milvus Standalone。当前项目 Compose 文件管理 MySQL 和 Redis，Go 网关连接 `localhost:19530` 上的 Milvus，使用 `default` 数据库。
-
-```powershell
-Test-NetConnection localhost -Port 19530
-```
+打开 [Grafana](http://127.0.0.1:13000)，添加 Prometheus 数据源，地址填 `http://prometheus:9090`。网关启动后，在 Prometheus Targets 查看 `post-agent-gateway` 是否为 `UP`。积压指标 `post_vote_sync_pending{job="post-agent-gateway"}` 统计 MySQL 中所有未完成的投票同步任务，包含执行中及等待重试的任务。
 
 ### 4. 启动 Go 服务和前端
 
@@ -121,5 +104,31 @@ curl.exe -fsS -o NUL -w "HTTP %{http_code}\n" http://127.0.0.1:8081/metrics
 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4317
 ```
 
+## 投票压测
 
+在 Windows 本地隔离 Compose 环境中，用 k6 让四个测试账号向同一帖子发投票请求。以下是当前版本的 HTTP 结果。
 
+| 目标负载 | HTTP 200 | 丢弃迭代 | HTTP P95 |
+| --- | ---: | ---: | ---: |
+| 140 RPS × 20 秒 | 2,799 | 0 | 15.64 ms |
+| 180 RPS × 30 秒 | 5,399 | 0 | 20.76 ms |
+
+P0 前后版本在相同负载下各测一轮，两版都完成上述两个场景。单账号与四账号的对照用于定位同一投票记录上的 MySQL 行锁竞争。Worker 排空单独测试。 [压测步骤和全部结果](bench/README.md) · [版本对照原始数据](bench/results/2026-11-29-four-users)
+
+## 单帖补写与测试
+
+在 `micro_user` 运行补写工具，传入已有的正整数帖子 ID。
+
+```powershell
+go run ./cmd/reindexpost -id 1
+```
+
+工具失败时会打印具体错误并返回非零退出码。Ctrl+C 停止网关时，日志会依次记录 HTTP 关闭、Worker 退出和 Trace 刷新结果。
+
+运行 Redis 投票脚本测试前，在 `micro_user` 启动测试 Redis，再执行下面的命令。使用本地 Compose 时，Redis 默认映射到 `127.0.0.1:16380`。
+
+```powershell
+$env:TEST_REDIS_ADDR = '127.0.0.1:16380'
+go test ./...
+go vet ./...
+```
