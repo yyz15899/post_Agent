@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"micro_user/gateway/model"
+	"micro_user/internal/telemetry"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -36,13 +37,6 @@ func CreatePost(c context.Context, id int64, Title, Content string) (int64, erro
 			ReNum:  0,
 			ReTime: time.Now(), // 立即尝试同步
 		}
-		//	 模拟创建post失败触发回调
-		// simulateTaskFailure := true
-		// if simulateTaskFailure {
-		// 	log.Printf("测试：帖子已写入事务，准备回滚，post_id=%d", P.Id)
-		// 	return errors.New("测试：模拟创建同步任务失败")
-		// }
-		//
 		// 创建并保存任务
 		err = tx.Model(model.PostSyncTask{}).Create(task).Error
 		if err != nil {
@@ -50,9 +44,6 @@ func CreatePost(c context.Context, id int64, Title, Content string) (int64, erro
 		}
 		return nil
 	})
-	// if errors.Is(err, gorm.ErrDuplicatedKey) {
-	// 	return 0, ErrPostExist
-	// }	// post使用自增主键,这里先不管重复
 	if err != nil {
 		log.Printf("事务执行失败:%v", err)
 		return 0, err
@@ -64,7 +55,7 @@ func GetPostByID(c context.Context, postid int64) (*model.Post, error) {
 	var post model.Post
 
 	// 计时
-	tracer := otel.Tracer("gateway_vote")
+	tracer := otel.Tracer(telemetry.GatewayName)
 	lookupCtx, lookupSpan := tracer.Start(c, "getdetail.post_lookup") // 开始计时
 	err := DB.WithContext(lookupCtx).Where("id = ?", postid).First(&post).Error
 	// 耗时

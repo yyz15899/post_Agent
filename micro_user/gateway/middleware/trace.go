@@ -5,7 +5,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func TraceingSpan(tracer trace.Tracer) gin.HandlerFunc {
+func TracingSpan(tracer trace.Tracer) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, span := tracer.Start(c.Request.Context(), c.Request.Method+" "+c.FullPath())
 		// 每个接口的spanname不同

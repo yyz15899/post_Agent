@@ -6,6 +6,7 @@ import (
 	"log"
 	"micro_user/gateway/dao"
 	"micro_user/gateway/model"
+	"micro_user/internal/telemetry"
 	"strings"
 	"time"
 
@@ -15,8 +16,8 @@ import (
 	"gorm.io/gorm"
 )
 
-var KeywordEmpty = errors.New("关键字不能为空")
-var MessageEmpty = errors.New("信息不能为空")
+var ErrKeywordEmpty = errors.New("关键字不能为空")
+var ErrMessageEmpty = errors.New("信息不能为空")
 
 func CreatePost(ctx context.Context, authorid int64, title, content string) (int64, error) {
 	// 将userid写到创建的post authorid上
@@ -39,7 +40,7 @@ func SearchPosts(ctx context.Context, keyword string) ([]model.Post, error) {
 	// 处理关键词
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
-		return nil, KeywordEmpty
+		return nil, ErrKeywordEmpty
 	}
 	posts, err := dao.SearchPosts(ctx, keyword)
 	if err != nil {
@@ -54,7 +55,6 @@ func ProcessPostSyncTask(ctx context.Context, indexer *milvusIndexer.Indexer, ta
 	attemptCtx, cancel := context.WithTimeout(ctx, 10*time.Second) // 检测第一条数据卡住,其他数据能否入库
 	//
 	// 先进行一次重新入库
-	// syncerr := ReindexPost(ctx, indexer, task.PostID)
 	syncerr := ReindexPost(attemptCtx, indexer, task.PostID)
 	cancel()
 	if syncerr != nil {
@@ -74,7 +74,7 @@ func ProcessPostSyncTask(ctx context.Context, indexer *milvusIndexer.Indexer, ta
 func VotePostByID(ctx context.Context, uid int64, pid int64, vote int) error {
 	// 保存票数(本次用户的投票方向)到DB
 	//
-	tracer := otel.Tracer("gateway_vote")
+	tracer := otel.Tracer(telemetry.GatewayName)
 	lookupCtx, lookupSpan := tracer.Start(ctx, "dao_vote.post_vote")
 	err := dao.UpSertPostVote(lookupCtx, int64(vote), pid, uid)
 	lookupSpan.End()
@@ -90,7 +90,7 @@ func ProcessPostVoteSyncTask(ctx context.Context, task model.PostVoteSyncTask) e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	tracer := otel.Tracer("name_gateway")
+	tracer := otel.Tracer(telemetry.GatewayName)
 	getscoreCtx, span := tracer.Start(ctx, "查出投票方向")
 	//读取本次投票方向
 	UserPostVote, syncerr := dao.GetUserVote(getscoreCtx, task.UserID, task.PostID)

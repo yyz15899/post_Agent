@@ -126,10 +126,6 @@ func AgentChat(ctx context.Context, message *schema.Message, r *milvusRetriever.
 					}
 					answer.WriteString(chunk.Content) // 将string拼接进answer中
 				}
-				// 当模型先输出正文后输出toolcalls时,换成下述
-				// if chunk.Content != "" { // 遇到正文就返回(firstLineOfDefence) 这里需要确保是先返回toolcalls 后返回正文
-				// 	return false, nil // 引流直接返回给用户
-				// }
 
 			}
 
@@ -144,7 +140,7 @@ func AgentChat(ctx context.Context, message *schema.Message, r *milvusRetriever.
 	content := strings.TrimSpace(message.Content) //处理首尾的空白符号
 	if content == "" {
 		log.Printf("请输入查询内容")
-		return nil, MessageEmpty
+		return nil, ErrMessageEmpty
 	}
 	//将用户单条信息组织为切片
 	msg := []*schema.Message{
@@ -180,13 +176,13 @@ func AgentChat(ctx context.Context, message *schema.Message, r *milvusRetriever.
 	for _, match := range postRefRE.FindAllStringSubmatch(resp, -1) {
 		citedIDs[match[1]] = true // 标记回答时的实际依据postid
 	}
-	citedSourse := []PostSource{}
+	citedSources := []PostSource{}
 	for _, source := range sources {
 		if citedIDs[fmt.Sprint(source.Postid)] { // 判断是否存在
-			citedSourse = append(citedSourse, source)
+			citedSources = append(citedSources, source)
 		}
 	}
-	return citedSourse, nil
+	return citedSources, nil
 }
 
 // 根据用户帖子找到相近语义的数据

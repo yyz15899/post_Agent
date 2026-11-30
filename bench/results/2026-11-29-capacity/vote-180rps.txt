@@ -1,0 +1,100 @@
+
+         /\      Grafana   /‾‾/
+    /\  /  \     |\  __   /  /
+   /  \/    \    | |/ /  /   ‾‾\
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/
+
+
+     execution: local
+        script: vote.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 100 max VUs, 36s max duration (incl. graceful stop):
+              * vote: Up to 180.00 iterations/s for 30s over 2 stages (maxVUs: 100, gracefulStop: 6s)
+
+
+running (01.0s), 002/100 VUs, 175 complete and 0 interrupted iterations
+vote   [   3% ] 002/100 VUs  01.0s/30s  180.00 iters/s
+
+running (02.0s), 022/100 VUs, 335 complete and 0 interrupted iterations
+vote   [   7% ] 022/100 VUs  02.0s/30s  180.00 iters/s
+
+running (03.0s), 035/100 VUs, 502 complete and 0 interrupted iterations
+vote   [  10% ] 035/100 VUs  03.0s/30s  180.00 iters/s
+
+running (04.0s), 052/100 VUs, 665 complete and 0 interrupted iterations
+vote   [  13% ] 052/100 VUs  04.0s/30s  180.00 iters/s
+
+running (05.0s), 062/100 VUs, 835 complete and 0 interrupted iterations
+vote   [  17% ] 062/100 VUs  05.0s/30s  180.00 iters/s
+
+running (06.0s), 060/100 VUs, 1017 complete and 0 interrupted iterations
+vote   [  20% ] 060/100 VUs  06.0s/30s  180.00 iters/s
+
+running (07.0s), 066/100 VUs, 1191 complete and 0 interrupted iterations
+vote   [  23% ] 066/100 VUs  07.0s/30s  180.00 iters/s
+
+running (08.0s), 099/100 VUs, 1338 complete and 0 interrupted iterations
+vote   [  27% ] 099/100 VUs  08.0s/30s  180.00 iters/s
+time="2026-11-29T15:16:14+08:00" level=warning msg="Insufficient VUs, reached 100 active VUs and cannot initialize more" executor=ramping-arrival-rate scenario=vote
+
+running (09.0s), 098/100 VUs, 1515 complete and 0 interrupted iterations
+vote   [  30% ] 098/100 VUs  09.0s/30s  180.00 iters/s
+
+running (10.0s), 098/100 VUs, 1683 complete and 0 interrupted iterations
+vote   [  33% ] 098/100 VUs  10.0s/30s  180.00 iters/s
+
+running (11.0s), 098/100 VUs, 1851 complete and 0 interrupted iterations
+vote   [  37% ] 098/100 VUs  11.0s/30s  180.00 iters/s
+
+running (12.0s), 100/100 VUs, 1992 complete and 0 interrupted iterations
+vote   [  40% ] 100/100 VUs  12.0s/30s  180.00 iters/s
+
+
+  █ THRESHOLDS
+
+    checks
+    ✓ 'rate==1' rate=100.00%
+
+    dropped_iterations
+    ✗ 'count==0' count=65
+
+    http_req_duration
+    ✗ 'p(95)<500' p(95)=644.4ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 1992    166.016895/s
+    checks_succeeded...: 100.00% 1992 out of 1992
+    checks_failed......: 0.00%   0 out of 1992
+
+    ✓ vote HTTP 200
+
+    HTTP
+    http_req_duration..............: avg=350.98ms med=341.77ms p(95)=644.4ms  p(99)=694.99ms max=709.97ms
+      { expected_response:true }...: avg=350.98ms med=341.77ms p(95)=644.4ms  p(99)=694.99ms max=709.97ms
+    http_req_failed................: 0.00%  0 out of 1992
+    http_reqs......................: 1992   166.016895/s
+
+    EXECUTION
+    dropped_iterations.............: 65     5.417218/s
+    iteration_duration.............: avg=351.13ms med=342.05ms p(95)=644.47ms p(99)=695.17ms max=709.97ms
+    iterations.....................: 1992   166.016895/s
+    vus............................: 100    min=2         max=100
+    vus_max........................: 100    min=100       max=100
+
+    NETWORK
+    data_received..................: 289 kB 24 kB/s
+    data_sent......................: 626 kB 52 kB/s
+
+
+
+
+running (12.0s), 000/100 VUs, 1992 complete and 100 interrupted iterations
+vote ✗ [  40% ] 098/100 VUs  12.0s/30s  180.00 iters/s
+time="2026-11-29T15:16:19+08:00" level=error msg="thresholds on metrics 'dropped_iterations, http_req_duration' were crossed; at least one has abortOnFail enabled, stopping test prematurely"

@@ -1,0 +1,32 @@
+[
+  {
+    "target_rps": 180,
+    "duration_seconds": 30,
+    "post_id": 136,
+    "user_id": 6,
+    "started_at": "2026-11-29T15:16:06.7881502+08:00",
+    "k6_returned_at": "2026-11-29T15:16:19.6638285+08:00",
+    "elapsed_seconds": 12.876,
+    "exit_code": 99,
+    "pending_after_load": {
+      "first_pending": 2,
+      "final_pending": 0,
+      "observed_ms": 18772
+    }
+  },
+  {
+    "target_rps": 200,
+    "duration_seconds": 30,
+    "post_id": 136,
+    "user_id": 6,
+    "started_at": "2026-11-29T15:16:43.4873615+08:00",
+    "k6_returned_at": "2026-11-29T15:16:56.2427554+08:00",
+    "elapsed_seconds": 12.755,
+    "exit_code": 99,
+    "pending_after_load": {
+      "first_pending": 0,
+      "final_pending": 0,
+      "observed_ms": 5
+    }
+  }
+]

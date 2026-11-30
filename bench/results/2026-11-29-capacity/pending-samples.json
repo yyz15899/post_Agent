@@ -1,0 +1,72 @@
+[
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:04.0590000+08:00",
+    "pending": 0
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:09.0610000+08:00",
+    "pending": 25
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:14.0600000+08:00",
+    "pending": 82
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:19.0560000+08:00",
+    "pending": 11
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:24.0600000+08:00",
+    "pending": 2
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:29.0560000+08:00",
+    "pending": 2
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:34.0560000+08:00",
+    "pending": 2
+  },
+  {
+    "target_rps": 180,
+    "sampled_at": "2026-11-29T15:16:39.0600000+08:00",
+    "pending": 0
+  },
+  {
+    "target_rps": 200,
+    "sampled_at": "2026-11-29T15:16:39.0600000+08:00",
+    "pending": 0
+  },
+  {
+    "target_rps": 200,
+    "sampled_at": "2026-11-29T15:16:44.0570000+08:00",
+    "pending": 97
+  },
+  {
+    "target_rps": 200,
+    "sampled_at": "2026-11-29T15:16:49.0550000+08:00",
+    "pending": 41
+  },
+  {
+    "target_rps": 200,
+    "sampled_at": "2026-11-29T15:16:54.0560000+08:00",
+    "pending": 4
+  },
+  {
+    "target_rps": 200,
+    "sampled_at": "2026-11-29T15:16:59.0560000+08:00",
+    "pending": 0
+  },
+  {
+    "target_rps": 200,
+    "sampled_at": "2026-11-29T15:17:04.0580000+08:00",
+    "pending": 0
+  }
+]

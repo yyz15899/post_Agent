@@ -1,0 +1,24 @@
+[
+  {
+    "users": 1,
+    "target_rps": 180,
+    "scheduled_seconds": 30,
+    "post_id": 137,
+    "started_at": "2026-11-29T15:22:06.4202365+08:00",
+    "exited_at": "2026-11-29T15:22:19.2238794+08:00",
+    "exit_code": 99,
+    "mysql_global_row_lock_waits_delta": 2137,
+    "mysql_global_row_lock_time_ms_delta": 950070
+  },
+  {
+    "users": 4,
+    "target_rps": 180,
+    "scheduled_seconds": 30,
+    "post_id": 137,
+    "started_at": "2026-11-29T15:22:24.8839468+08:00",
+    "exited_at": "2026-11-29T15:22:55.8088552+08:00",
+    "exit_code": 0,
+    "mysql_global_row_lock_waits_delta": 5995,
+    "mysql_global_row_lock_time_ms_delta": 35477
+  }
+]

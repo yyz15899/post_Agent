@@ -1,0 +1,153 @@
+
+         /\      Grafana   /‾‾/
+    /\  /  \     |\  __   /  /
+   /  \/    \    | |/ /  /   ‾‾\
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/
+
+time="2026-11-17T12:59:59+08:00" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+
+     execution: local
+        script: %USERPROFILE%\.codex\visualizations\2026\11\16\01a1e3ca-790b-7cc1-9016-51d312b057d0\vote-loadtest\vote-official-ramp-custom.js
+        output: Prometheus remote write (http://127.0.0.1:19090/api/v1/write)
+
+     scenarios: (100.00%) 1 scenario, 100 max VUs, 36s max duration (incl. graceful stop):
+              * vote: Up to 20.00 iterations/s for 30s over 2 stages (maxVUs: 100, gracefulStop: 6s)
+
+
+running (01.0s), 001/100 VUs, 18 complete and 0 interrupted iterations
+vote   [   3% ] 001/100 VUs  01.0s/30s  20.00 iters/s
+
+running (02.0s), 001/100 VUs, 38 complete and 0 interrupted iterations
+vote   [   7% ] 001/100 VUs  02.0s/30s  20.00 iters/s
+
+running (03.0s), 001/100 VUs, 58 complete and 0 interrupted iterations
+vote   [  10% ] 001/100 VUs  03.0s/30s  20.00 iters/s
+
+running (04.0s), 001/100 VUs, 78 complete and 0 interrupted iterations
+vote   [  13% ] 001/100 VUs  04.0s/30s  20.00 iters/s
+
+running (05.0s), 001/100 VUs, 98 complete and 0 interrupted iterations
+vote   [  17% ] 001/100 VUs  05.0s/30s  20.00 iters/s
+
+running (06.0s), 001/100 VUs, 118 complete and 0 interrupted iterations
+vote   [  20% ] 001/100 VUs  06.0s/30s  20.00 iters/s
+
+running (07.0s), 001/100 VUs, 138 complete and 0 interrupted iterations
+vote   [  23% ] 001/100 VUs  07.0s/30s  20.00 iters/s
+
+running (08.0s), 001/100 VUs, 158 complete and 0 interrupted iterations
+vote   [  27% ] 001/100 VUs  08.0s/30s  20.00 iters/s
+
+running (09.0s), 001/100 VUs, 178 complete and 0 interrupted iterations
+vote   [  30% ] 001/100 VUs  09.0s/30s  20.00 iters/s
+
+running (10.0s), 001/100 VUs, 198 complete and 0 interrupted iterations
+vote   [  33% ] 001/100 VUs  10.0s/30s  20.00 iters/s
+
+running (11.0s), 001/100 VUs, 218 complete and 0 interrupted iterations
+vote   [  37% ] 001/100 VUs  11.0s/30s  20.00 iters/s
+
+running (12.0s), 001/100 VUs, 238 complete and 0 interrupted iterations
+vote   [  40% ] 001/100 VUs  12.0s/30s  20.00 iters/s
+
+running (13.0s), 001/100 VUs, 258 complete and 0 interrupted iterations
+vote   [  43% ] 001/100 VUs  13.0s/30s  20.00 iters/s
+
+running (14.0s), 001/100 VUs, 278 complete and 0 interrupted iterations
+vote   [  47% ] 001/100 VUs  14.0s/30s  20.00 iters/s
+
+running (15.0s), 001/100 VUs, 298 complete and 0 interrupted iterations
+vote   [  50% ] 001/100 VUs  15.0s/30s  20.00 iters/s
+
+running (16.0s), 001/100 VUs, 318 complete and 0 interrupted iterations
+vote   [  53% ] 001/100 VUs  16.0s/30s  20.00 iters/s
+
+running (17.0s), 001/100 VUs, 338 complete and 0 interrupted iterations
+vote   [  57% ] 001/100 VUs  17.0s/30s  20.00 iters/s
+
+running (18.0s), 001/100 VUs, 358 complete and 0 interrupted iterations
+vote   [  60% ] 001/100 VUs  18.0s/30s  20.00 iters/s
+
+running (19.0s), 001/100 VUs, 378 complete and 0 interrupted iterations
+vote   [  63% ] 001/100 VUs  19.0s/30s  20.00 iters/s
+
+running (20.0s), 001/100 VUs, 398 complete and 0 interrupted iterations
+vote   [  67% ] 001/100 VUs  20.0s/30s  20.00 iters/s
+
+running (21.0s), 003/100 VUs, 417 complete and 0 interrupted iterations
+vote   [  70% ] 003/100 VUs  21.0s/30s  20.00 iters/s
+
+running (22.0s), 001/100 VUs, 438 complete and 0 interrupted iterations
+vote   [  73% ] 001/100 VUs  22.0s/30s  20.00 iters/s
+
+running (23.0s), 001/100 VUs, 458 complete and 0 interrupted iterations
+vote   [  77% ] 001/100 VUs  23.0s/30s  20.00 iters/s
+
+running (24.0s), 001/100 VUs, 478 complete and 0 interrupted iterations
+vote   [  80% ] 001/100 VUs  24.0s/30s  20.00 iters/s
+
+running (25.0s), 001/100 VUs, 498 complete and 0 interrupted iterations
+vote   [  83% ] 001/100 VUs  25.0s/30s  20.00 iters/s
+
+running (26.0s), 001/100 VUs, 518 complete and 0 interrupted iterations
+vote   [  87% ] 001/100 VUs  26.0s/30s  20.00 iters/s
+
+running (27.0s), 001/100 VUs, 538 complete and 0 interrupted iterations
+vote   [  90% ] 001/100 VUs  27.0s/30s  20.00 iters/s
+
+running (28.0s), 001/100 VUs, 558 complete and 0 interrupted iterations
+vote   [  93% ] 001/100 VUs  28.0s/30s  20.00 iters/s
+
+running (29.0s), 001/100 VUs, 578 complete and 0 interrupted iterations
+vote   [  97% ] 001/100 VUs  29.0s/30s  20.00 iters/s
+
+running (30.0s), 001/100 VUs, 598 complete and 0 interrupted iterations
+vote   [ 100% ] 001/100 VUs  30.0s/30s  20.00 iters/s
+
+
+  █ THRESHOLDS
+
+    checks
+    ✓ 'rate==1' rate=100.00%
+
+    dropped_iterations
+    ✓ 'count==0' count=0
+
+    http_req_duration
+    ✓ 'p(95)<500' p(95)=13.87ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 599     19.9666/s
+    checks_succeeded...: 100.00% 599 out of 599
+    checks_failed......: 0.00%   0 out of 599
+
+    ✓ vote HTTP 200
+
+    HTTP
+    http_req_duration..............: avg=13.27ms med=11.8ms  p(95)=13.87ms p(99)=24.72ms max=266.6ms
+      { expected_response:true }...: avg=13.27ms med=11.8ms  p(95)=13.87ms p(99)=24.72ms max=266.6ms
+    http_req_failed................: 0.00%  0 out of 599
+    http_reqs......................: 599    19.9666/s
+
+    EXECUTION
+    dropped_iterations.............: 0      0/s
+    iteration_duration.............: avg=13.56ms med=12.05ms p(95)=14.14ms p(99)=24.73ms max=266.6ms
+    iterations.....................: 599    19.9666/s
+    vus............................: 0      min=0        max=3
+    vus_max........................: 100    min=100      max=100
+
+    NETWORK
+    data_received..................: 87 kB  2.9 kB/s
+    data_sent......................: 179 kB 6.0 kB/s
+
+
+
+
+running (30.0s), 000/100 VUs, 599 complete and 0 interrupted iterations
+vote ✓ [ 100% ] 000/100 VUs  30s  20.00 iters/s
