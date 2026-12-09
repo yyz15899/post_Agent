@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/juju/ratelimit"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -49,7 +51,7 @@ func AuthInterceptor(client pb.UserServiceClient, key []byte) func(*gin.Context)
 			c.Request = c.Request.WithContext(ctx) // 本次请求携带创建的2s上下文
 		}
 		authorization := c.GetHeader("Authorization") // 请求头中拿到
-		parts := strings.Fields(authorization)        // 分割
+		parts := strings.Fields(authorization)        // 分割(按空格)
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"msg": "缺少认证信息",
@@ -108,4 +110,40 @@ func AuthInterceptor(client pb.UserServiceClient, key []byte) func(*gin.Context)
 		c.Set("user_profile", profile)
 		c.Next()
 	}
+}
+
+// 令牌桶限流(配置补充速率和容量)
+func NewBucket(fillInterval time.Duration, capacity int64) *ratelimit.Bucket {
+	return ratelimit.NewBucket(fillInterval, capacity)
+}
+
+// var KeyLimitUser = "micro_user:agent:limit"
+
+// 判断是否限流 每个用户对映接口并发安全
+func Limit(fillInterval time.Duration, capacity int64) func(c *gin.Context) {
+	var UserBucket = make(map[int64]*ratelimit.Bucket)
+	var mutex sync.Mutex
+	return func(c *gin.Context) {
+		userid := c.GetInt64("user_id")
+		// 拿出对应uid的剩余令牌
+
+		mutex.Lock()
+		bucket, ok := UserBucket[userid]
+		if !ok {
+			// 该用户第一次访问这个接口 创建一个令牌桶 同时将令牌减一
+			bucket = NewBucket(fillInterval, capacity)
+			UserBucket[userid] = bucket // 存入该uid的令牌桶
+		}
+		mutex.Unlock()
+		// 用户重复该接口请求
+		if bucket.TakeAvailable(1) == 0 { // 取出一个令牌 返回这次实际扣除的令牌数量
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"msg": "请求过快",
+			})
+			return
+		}
+		// 还有令牌 放行
+		c.Next()
+	}
+
 }

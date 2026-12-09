@@ -9,17 +9,20 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cloudwego/eino-ext/components/model/deepseek"
 	milvusRetriever "github.com/cloudwego/eino-ext/components/retriever/milvus2"
 	"github.com/cloudwego/eino/schema"
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel"
 )
 
 type AgentHandler struct {
 	retriever *milvusRetriever.Retriever
+	model     *deepseek.ChatModel
 }
 
-func NewAgentHandler(retriever *milvusRetriever.Retriever) *AgentHandler {
-	return &AgentHandler{retriever: retriever}
+func NewAgentHandler(retriever *milvusRetriever.Retriever, model *deepseek.ChatModel) *AgentHandler {
+	return &AgentHandler{retriever: retriever, model: model}
 }
 
 func (p *AgentHandler) AgentChat(c *gin.Context) {
@@ -46,8 +49,10 @@ func (p *AgentHandler) AgentChat(c *gin.Context) {
 		c.Writer.Flush()
 		return nil
 	}
-
-	postsources, err := service.AgentChat(ctx, req, p.retriever, onChunk)
+	tracer := otel.Tracer("tool.GatewayName")
+	AgentCtx, AgentSpan := tracer.Start(ctx, "agent_full")
+	postsources, err := service.AgentChat(AgentCtx, req, p.model, p.retriever, onChunk)
+	AgentSpan.End()
 	if err != nil {
 		log.Printf("AgentChat failed: %v", err)
 

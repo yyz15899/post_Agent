@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/cloudwego/eino-ext/components/model/deepseek"
-	"github.com/cloudwego/eino/schema"
 )
 
 func NewChatModel(ctx context.Context) (*deepseek.ChatModel, error) {
@@ -19,29 +18,4 @@ func NewChatModel(ctx context.Context) (*deepseek.ChatModel, error) {
 		return nil, err
 	}
 	return model, nil
-}
-
-func Chat(ctx context.Context, messages []*schema.Message, tools []*schema.ToolInfo) (*schema.StreamReader[*schema.Message], error) {
-	// 这里message为用户的问题,比如“帮我找讲 gRPC 的帖子”
-	chatmodel, err := NewChatModel(ctx) // 这里是ds的chat模型
-	if err != nil {
-		return nil, err
-	}
-	// 封装ToolInfo
-	tool := tools
-	toolmodel, err := chatmodel.WithTools(tool)
-	if err != nil {
-		log.Printf("工具绑定失败:%v", err)
-		return nil, err
-	}
-
-	// 使用可以调用工具的model,返回模型输出
-	// 流式
-	resp, err := toolmodel.Stream(ctx, messages)
-	if err != nil {
-		log.Printf("模型调用失败,%v", err)
-		return nil, err
-	}
-
-	return resp, nil
 }
