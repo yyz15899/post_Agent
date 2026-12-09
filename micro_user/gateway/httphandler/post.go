@@ -185,7 +185,7 @@ func (p *PostHandler) VoteTiming() gin.HandlerFunc {
 			}
 		}()
 
-		c.Next() // 执行后续的鉴权和handle(统计总时长)
+		c.Next() //执行后续追踪链路
 	}
 }
 

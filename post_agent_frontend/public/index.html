@@ -200,6 +200,16 @@ textarea{resize:vertical;min-height:95px}
 .chat-controls{display:flex;gap:10px;margin-top:10px}
 .answer{margin-top:21px;padding:17px 19px;background:var(--answer-bg);border:1px solid var(--answer-line);border-radius:13px}
 .answer h2{font-size:18px;margin-bottom:9px}
+.answer-markdown{white-space:normal}
+.answer-markdown>*+*{margin-top:.8em}
+.answer-markdown :is(ul,ol){padding-inline-start:1.6em}
+.answer-markdown pre{overflow-x:auto;overflow-wrap:normal;padding:12px;background:var(--field-bg);border:1px solid var(--line);border-radius:9px}
+.answer-markdown :not(pre)>code{padding:.12em .35em;background:var(--soft);border-radius:4px}
+.answer-markdown a{color:var(--accent-ink);text-decoration:underline}
+.answer-markdown blockquote{margin-inline:0;padding-inline-start:1em;border-inline-start:3px solid var(--answer-line);color:var(--muted)}
+.answer-markdown img{max-width:100%;height:auto}
+.answer-markdown table{display:block;overflow-x:auto;border-collapse:collapse}
+.answer-markdown :is(th,td){padding:.35em .65em;border:1px solid var(--line)}
 .sources{margin:12px 0 0;padding-left:22px}
 .sources a{color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:30px;padding:15px 0 22px;font-size:13px;color:var(--muted)}
@@ -295,7 +305,7 @@ dialog::backdrop{background:var(--backdrop)}
         <div class="chat-controls"><button class="btn" id="chat-send">发送问题</button><button class="btn ghost" id="chat-stop" type="button" hidden>停止回答</button></div>
       </form>
       <p class="error" id="chat-error" role="status"></p>
-      <section class="answer" id="answer-box" hidden><h2>回答</h2><p class="body-copy" id="answer-text" aria-live="polite"></p><p class="status" id="answer-status" role="status"></p><div id="sources-box" hidden><h3>参考帖子</h3><ul class="sources" id="sources"></ul></div></section>
+      <section class="answer" id="answer-box" hidden><h2>回答</h2><div class="body-copy" id="answer-text" aria-live="polite"></div><p class="status" id="answer-status" role="status"></p><div id="sources-box" hidden><h3>参考帖子</h3><ul class="sources" id="sources"></ul></div></section>
     </article>
   </section>
   <footer><span>Post Agent · 技术社区</span><span>关键词搜索与站内 AI 问答</span></footer>
@@ -322,6 +332,7 @@ dialog::backdrop{background:var(--backdrop)}
   </form>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="./vendor/markdown-it.umd.min.js"></script>
 <script>
 "use strict";
 
@@ -806,9 +817,10 @@ async function consumeEvents(response, onEvent) {
     if (part.startsWith(":")) return;
     const colon = part.indexOf(":");
     const key = colon < 0 ? part : part.slice(0, colon);
-    const value = colon < 0 ? "" : part.slice(colon + 1).replace(/^ /, "");
-    if (key === "event") event = value;
-    if (key === "data") data.push(value);
+    const value = colon < 0 ? "" : part.slice(colon + 1);
+    if (key === "event") event = value.replace(/^ /, "");
+    // Gin 把正文直接接在 data: 后，chunk 的前导空格属于模型输出。
+    if (key === "data") data.push(event === "chunk" ? value : value.replace(/^ /, ""));
   }
   try {
     while (true) {
@@ -839,6 +851,16 @@ function showSources(sources) {
   }
   $("sources-box").hidden = seen.size === 0;
 }
+const answerMarkdown = window.markdownit?.({ html: false });
+function renderChatAnswer(markdown) {
+  const output = $("answer-text");
+  if (answerMarkdown) {
+    output.classList.add("answer-markdown");
+    output.innerHTML = answerMarkdown.render(markdown);
+  } else {
+    output.textContent = markdown;
+  }
+}
 $("chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (chatController) return;
@@ -857,8 +879,8 @@ $("chat-form").addEventListener("submit", async (event) => {
     ];
     const ids = samplePosts.map((_, index) => 101 + index).filter((_, index) => terms[index].test(message));
     const matches = samplePosts.filter((post) => ids.includes(Number(post.id)));
-    $("answer-text").textContent = matches.length ? matches.map((post) => post.content.split("\n\n")[0]).join("\n\n") :
-      "本地演示中没有找到对应的示例。试试 Redis、Worker、RAG 或 k6。";
+    renderChatAnswer(matches.length ? matches.map((post) => post.content.split("\n\n")[0]).join("\n\n") :
+      "本地演示中没有找到对应的示例。试试 Redis、Worker、RAG 或 k6。");
     showSources(matches.map((post) => ({ post_id: post.id, title: post.title })));
     $("answer-status").textContent = "演示回答";
     return;
@@ -869,6 +891,8 @@ $("chat-form").addEventListener("submit", async (event) => {
   $("chat-send").disabled = true;
   $("chat-stop").hidden = false;
   let finished = false;
+  let answer = "";
+  let renderFrame;
   try {
     const response = await api("/agent/chat", {
       method: "POST", body: { message }, auth: true, signal: controller.signal, stream: true
@@ -876,7 +900,13 @@ $("chat-form").addEventListener("submit", async (event) => {
     await consumeEvents(response, (event, data) => {
       if (event === "chunk") {
         $("answer-status").textContent = "正在生成…";
-        $("answer-text").append(document.createTextNode(data));
+        answer += data;
+        if (renderFrame === undefined) {
+          renderFrame = requestAnimationFrame(() => {
+            renderFrame = undefined;
+            renderChatAnswer(answer);
+          });
+        }
       } else if (event === "source") {
         const sources = JSON.parse(data);
         showSources(Array.isArray(sources) ? sources : []);
@@ -886,11 +916,15 @@ $("chat-form").addEventListener("submit", async (event) => {
       }
     });
     if (!finished) throw new Error("连接提前中断，请重试。");
-    $("answer-status").textContent = $("answer-text").textContent ? "回答完成" : "本次未返回正文。";
+    $("answer-status").textContent = answer.trim() ? "回答完成" : "本次未返回正文。";
   } catch (error) {
     $("answer-status").textContent = error.name === "AbortError" ? "已停止回答。" : "";
     if (error.name !== "AbortError") $("chat-error").textContent = error.message;
   } finally {
+    if (renderFrame !== undefined) {
+      cancelAnimationFrame(renderFrame);
+      renderChatAnswer(answer);
+    }
     chatController = null;
     $("chat-send").disabled = false;
     $("chat-stop").hidden = true;

@@ -7,6 +7,7 @@ import (
 	"log"
 	"micro_user/gateway/dao"
 	"micro_user/gateway/httphandler"
+	"micro_user/gateway/llm"
 	"micro_user/gateway/middleware"
 	"micro_user/gateway/rag"
 	"micro_user/gateway/service"
@@ -35,6 +36,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+
 	if err := godotenv.Load(".env"); err != nil {
 		return fmt.Errorf("加载配置: %w", err)
 	}
@@ -61,6 +63,11 @@ func run(ctx context.Context) error {
 
 	startupCtx, cancelStartup := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelStartup()
+	model, err := llm.NewChatModel(startupCtx) // 创建模型
+	if err != nil {
+		return err
+	}
+
 	if err := dao.InitRedis(startupCtx); err != nil {
 		return fmt.Errorf("初始化 Redis: %w", err)
 	}
@@ -105,7 +112,7 @@ func run(ctx context.Context) error {
 
 	monitor := httphandler.NewMonitorHandler()
 	postHandler := httphandler.NewPostHandler(monitor.VoteStages)
-	agentHandler := httphandler.NewAgentHandler(retriever)
+	agentHandler := httphandler.NewAgentHandler(retriever, model)
 	userHandler := httphandler.NewUserHandler(client)
 	auth := middleware.AuthInterceptor(client, []byte(secret))
 
@@ -121,7 +128,7 @@ func run(ctx context.Context) error {
 	protected.GET("/getsc/:pid/user", postHandler.GetMyVote)
 	protected.GET("/getinfo", userHandler.GetInfo)
 	protected.POST("/posts", postHandler.CreatePost)
-	protected.POST("/agent/chat", agentHandler.AgentChat)
+	protected.POST("/agent/chat", middleware.Limit(10*time.Second, 3), agentHandler.AgentChat)
 	router.GET("/metrics", monitor.CountPendingPostVoteSyncTasks)
 
 	server := &http.Server{

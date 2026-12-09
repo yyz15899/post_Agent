@@ -52,6 +52,7 @@ func Vote(ctx context.Context, userid int64, postid int64, direction int, versio
 		if restoreerr != nil {
 			return restoreerr
 		}
+		// language=lua
 		delta, err = voteScript.Run(ctx, RDB, keys, args...).Int64()
 	}
 	if err != nil {
@@ -237,8 +238,8 @@ func restorePostVoteSnapshot(ctx context.Context, postid int64, pid string, keys
 // 尝试对redis恢复操作上锁,防止多个请求抢任务
 func TryLockPostVoteRestore(ctx context.Context, postid int64) (string, bool, error) {
 	lockkey := keyPostVoteRestoreLockPre + strconv.FormatInt(postid, 10)
-	token := rand.Text()
-	// 给每个需要操作的post写入token
+	token := rand.Text() //  生成随机token
+	// 锁 key 还不存在时 Redis 才写入随机 token
 	locked, err := RDB.SetNX(ctx, lockkey, token, 30*time.Second).Result()
 	if err != nil {
 		return "", false, err

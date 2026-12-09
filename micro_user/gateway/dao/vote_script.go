@@ -4,6 +4,7 @@ import "github.com/redis/go-redis/v9"
 
 const voteScoreCacheMiss = "vote score cache need rebuilding"
 
+// 执行正常投票 同时检测redis数据是否正常
 var voteScript = redis.NewScript(`
 -- 先检查参数。
 if #KEYS ~= 3 or #ARGV ~= 4 then
@@ -35,6 +36,7 @@ end
 
 --  拿到此时post对应总分数  判断此时redis中是否有值(redis中的值消失时 会先从DB中取出vote_num 这里要防止重复计分)
 local currentVoteScore = redis.call('ZSCORE',KEYS[2],ARGV[2])
+--  这里用ZScore没有找到相关信息会返回false
 if not currentVoteScore then
     return redis.error_reply('` + voteScoreCacheMiss + `')
 end
@@ -43,7 +45,8 @@ end
 local rawOldVersion = redis.call('HGET', KEYS[3], ARGV[1])
 local rawOldDirection = redis.call('ZSCORE', KEYS[1], ARGV[1])
 
-if rawOldVersion and not rawOldDirection then
+if (rawOldVersion and not rawOldDirection)
+    or (rawOldDirection and not rawOldVersion) then
     redis.call('ZREM', KEYS[2], ARGV[2])
     return redis.error_reply('` + voteScoreCacheMiss + `')
 end
