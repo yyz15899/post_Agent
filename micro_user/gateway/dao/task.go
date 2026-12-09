@@ -88,7 +88,7 @@ func ClaimPostVoteSyncTasks(ctx context.Context, limit int, lease time.Duration,
 			tasks[i].ReTime = nexttime
 		}
 
-		// 更新re_time
+		// 更新租约到期时间和领取令牌，防止其他 Worker 在租约期内重复领取这批任务。
 		result := tx.WithContext(ctx).
 			Model(&model.PostVoteSyncTask{}).
 			Where("task_id IN ?", tids).                                            // 匹配所有符合的task

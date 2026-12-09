@@ -87,6 +87,8 @@ func VotePostByID(ctx context.Context, uid int64, pid int64, vote int) error {
 
 // 再次尝试计入redis
 func ProcessPostVoteSyncTask(ctx context.Context, task model.PostVoteSyncTask) error {
+	ctx, cancel := context.WithDeadline(ctx, task.ReTime) // 租约到期时取消这条task的ctx
+	defer cancel()                                        //  同步函数返回时，清理子 ctx 的资源
 	if err := ctx.Err(); err != nil {
 		return err
 	}
