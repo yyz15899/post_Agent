@@ -1,9 +1,20 @@
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-const page = readFileSync(new URL("./public/index.html", import.meta.url));
+const page = {
+  body: readFileSync(new URL("./public/index.html", import.meta.url)),
+  type: "text/html; charset=utf-8"
+};
+const staticFiles = new Map([
+  ["/", page],
+  ["/index.html", page],
+  ["/vendor/markdown-it.umd.min.js", {
+    body: readFileSync(new URL("./public/vendor/markdown-it.umd.min.js", import.meta.url)),
+    type: "text/javascript; charset=utf-8"
+  }]
+]);
 const backend = new URL(process.env.BACKEND_URL || "http://127.0.0.1:8081");
 if (!["http:", "https:"].includes(backend.protocol) || backend.username ||
     backend.password || backend.pathname !== "/" || backend.search || backend.hash) {
@@ -13,7 +24,7 @@ const { values } = parseArgs({ options: {
   host: { type: "string" }, port: { type: "string" }, strictPort: { type: "boolean" }
 } });
 const host = values.host || process.env.FRONTEND_HOST || "127.0.0.1";
-const port = Number(values.port || process.env.FRONTEND_PORT || 3000);
+const port = Number(values.port || process.env.FRONTEND_PORT || 3002);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("FRONTEND_PORT must be an integer from 1 to 65535");
 }
@@ -62,14 +73,15 @@ const server = http.createServer((req, res) => {
     req.pipe(upstream);
     return;
   }
-  if (["GET", "HEAD"].includes(req.method) && ["/", "/index.html"].includes(path.split("?")[0])) {
+  const file = staticFiles.get(path.split("?")[0]);
+  if (file && ["GET", "HEAD"].includes(req.method)) {
     res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Length": page.length,
+      "Content-Type": file.type,
+      "Content-Length": file.body.length,
       "Cache-Control": "no-cache",
       "X-Content-Type-Options": "nosniff"
     });
-    res.end(req.method === "HEAD" ? undefined : page);
+    res.end(req.method === "HEAD" ? undefined : file.body);
     return;
   }
   res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
