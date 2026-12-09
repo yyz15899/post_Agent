@@ -1,0 +1,47 @@
+# ===== Dockerfile.gateway =====
+# 用法（在 micro_user 目录下执行）：
+#   docker build -f Dockerfile.gateway -t post-agent-gateway .
+# 注意结尾的 "." 是构建上下文（整个 micro_user），不是文件名。
+
+# ---------- 阶段一：编译 ----------
+# 完整 Go 工具链只在构建阶段用，不会进入最终镜像
+FROM golang:1.27-alpine AS build
+
+WORKDIR /src
+
+# 国内网络拉模块慢/被墙时在这里换代理（构建时可用 --build-arg 覆盖）
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
+
+# 先只拷贝依赖清单、下载依赖：源码不变时这两层直接命中缓存，
+# 改代码重新 build 不用重新下载全部模块（这是最常见的提速点）
+COPY go.mod go.sum ./
+RUN go mod download
+
+# 再拷贝源码。.dockerignore 已排除所有 .env，密钥不会进镜像
+COPY . .
+
+# CGO_ENABLED=0：MySQL 驱动是纯 Go 实现，关掉 CGO 得到静态二进制，
+# 运行阶段不需要 libc，alpine 就能裸跑
+# -trimpath -ldflags="-s -w"：去掉路径信息和调试符号，二进制小 ~30%
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/gateway ./gateway
+
+# ---------- 阶段二：运行 ----------
+FROM alpine:3.21
+
+# 调 DeepSeek / 火山方舟都是 HTTPS，容器里需要根证书
+# apk 源换成阿里云镜像，避免 dl-cdn.alpinelinux.org 在国内拉不动
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories \
+    && apk add --no-cache ca-certificates
+
+COPY --from=build /out/gateway /app/gateway
+WORKDIR /app
+
+# ！！！前置条件：main.go 里的监听地址要从 127.0.0.1:8081 改成读
+# GATEWAY_ADDR 环境变量（容器内必须绑 0.0.0.0，否则宿主机映射不通）
+EXPOSE 8081
+
+# 配置全部走环境变量（compose 的 environment / env_file 注入），
+# .env 文件绝不打进镜像
+ENTRYPOINT ["/app/gateway"]

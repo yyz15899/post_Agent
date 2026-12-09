@@ -5,4 +5,4 @@ global:
 scrape_configs:
   - job_name: post-agent-gateway
     static_configs:
-      - targets: ["host.docker.internal:8081"]
+      - targets: ["gateway:8081"]

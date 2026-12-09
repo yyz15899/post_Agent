@@ -35,14 +35,6 @@
 
 ## 本地运行
 
-参考[仓库启动说明](../README.md#windows-本地启动)，在 `micro_user` 目录配置 `.env` 并启动 Compose。然后分别启动用户服务和网关。
-
-```powershell
-go run ./usersvr
-```
-
-```powershell
-go run ./gateway
-```
+在 `micro_user` 目录配置 `.env`，通过 Docker Compose 启动用户服务、网关、前端和依赖。完整步骤见 [仓库启动说明](../README.md#windows-本地启动)。
 
 单帖补写用 `go run ./cmd/reindexpost -id 1`，其中 `1` 替换为实际帖子 ID。投票和 Worker 压测见 [bench/README.md](../bench/README.md)。

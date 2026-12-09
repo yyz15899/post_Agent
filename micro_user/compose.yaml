@@ -114,6 +114,65 @@ services:
       - "127.0.0.1:13000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
+
+  usersvr:
+    build:
+      context: .
+      dockerfile: Dockerfile.usersvr
+    image: post-agent-usersvr:latest
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?请设置JWT_SECRET}
+      # 容器网络里用服务名 mysql + 容器内端口 3306（不是宿主机的 3307）
+      MYSQL_DSN: "root:${MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/my_db?charset=utf8mb4&parseTime=True&loc=Local"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # 故意不配 ports：gRPC 只有网关访问，不该暴露给宿主机
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    image: post-agent-gateway:latest
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?请设置JWT_SECRET}
+      # 容器内必须绑 0.0.0.0（默认值 127.0.0.1 会让宿主机端口映射失效）
+      GATEWAY_ADDR: 0.0.0.0:8081
+      MYSQL_DSN: "root:${MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/my_db?charset=utf8mb4&parseTime=True&loc=Local"
+      "redis.Addr": redis:6379
+      USERSVR_ADDR: usersvr:8973
+      MILVUS_ADDR: milvus:19530
+      ARK_API_KEY: ${ARK_API_KEY:?请设置ARK_API_KEY}
+      EMBEDDER: ${EMBEDDER:?请设置EMBEDDER}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?请设置DEEPSEEK_API_KEY}
+      MODEL_LLM: ${MODEL_LLM:?请设置MODEL_LLM}
+      # tracing 走容器网络里的 jaeger，不再走宿主机 4317
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4317
+    depends_on:
+      usersvr:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ../post_agent_frontend   # compose.yaml 在 micro_user/，前端在隔壁目录
+      dockerfile: Dockerfile.frontend
+    image: post-agent-frontend:latest
+    environment:
+      # 容器网络里直达 gateway，不再走宿主机 127.0.0.1:8081
+      BACKEND_URL: http://gateway:8081
+    ports:
+      - "127.0.0.1:3002:3002"
+    depends_on:
+      - gateway
+
 volumes:
   mysql-data:
   redis-data:

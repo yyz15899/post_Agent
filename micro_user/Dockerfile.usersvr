@@ -1,0 +1,41 @@
+# ===== Dockerfile.usersvr =====
+# 用法（在 micro_user 目录下执行）：
+#   docker build -f Dockerfile.usersvr -t post-agent-usersvr .
+#
+# 和 gateway 的区别只在最后编译的包（./usersvr）和暴露端口（8973）。
+# usersvr 自己监听的就是 ":8973"（所有网卡），可以直接容器化，
+# 但它连 MySQL 用的是 MYSQL_DSN——compose 网络里要把 127.0.0.1:3307
+# 换成 mysql:3306（服务名 + 容器内端口，注意不是宿主机的 3307）。
+
+# ---------- 阶段一：编译 ----------
+FROM golang:1.27-alpine AS build
+
+WORKDIR /src
+
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
+
+# 依赖层缓存：go.mod/go.sum 不变就不重新下载
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# gRPC 服务纯 Go 栈，同样静态编译
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/usersvr ./usersvr
+
+# ---------- 阶段二：运行 ----------
+FROM alpine:3.21
+
+# apk 源换成阿里云镜像，理由同上
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories \
+    && apk add --no-cache ca-certificates
+
+COPY --from=build /out/usersvr /app/usersvr
+WORKDIR /app
+
+# usersvr 内部 net.Listen("tcp", ":8973") 绑的就是所有网卡，无需改代码
+EXPOSE 8973
+
+ENTRYPOINT ["/app/usersvr"]

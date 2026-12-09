@@ -1,0 +1,27 @@
+# ===== Dockerfile.frontend =====
+# 用法（在 post_agent_frontend 目录下执行，或由 compose 从仓库根构建）：
+#   docker build -f Dockerfile.frontend -t post-agent-frontend .
+#
+# 前端结构：server.mjs 监听 HTTP，做两件事
+#   1. 返回 public/ 下的静态页面（index.html + markdown-it）
+#   2. 把 /api/* 反代到 BACKEND_URL（默认 http://127.0.0.1:8081）
+# 因此容器里唯一必须的配置是 BACKEND_URL 指向 compose 网络里的 gateway。
+
+# 运行阶段即构建阶段：零 npm 依赖，不需要 npm install / build
+FROM node:22-alpine
+
+WORKDIR /web
+
+# server.mjs 用 import.meta.url 定位 public/，目录结构必须保持
+COPY server.mjs ./
+COPY public ./public
+
+# ！！！容器内必须监听 0.0.0.0，否则宿主机端口映射不通
+# （server.mjs 默认 127.0.0.1，和 gateway 的坑一样，好在它支持环境变量）
+ENV FRONTEND_HOST=0.0.0.0
+ENV FRONTEND_PORT=3002
+
+EXPOSE 3002
+
+# BACKEND_URL 不写死在这里：由 compose 注入 http://gateway:8081
+CMD ["node", "server.mjs"]

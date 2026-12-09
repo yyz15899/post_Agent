@@ -20,7 +20,7 @@ import (
 
 func main() {
 	if err := godotenv.Load(".env"); err != nil {
-		log.Fatalf("加载配置失败：%v", err)
+		log.Printf("加载配置失败：%v", err)
 	}
 	l, err := net.Listen("tcp", ":8973")
 	if err != nil {
