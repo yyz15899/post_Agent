@@ -1,27 +1,26 @@
 # Post Agent 前端
 
-这是 post_Agent Go 项目的中文社区前端。包含按关键词或 ID 找帖、帖子详情、登录注册、发帖、赞同反对、净得分和 AI 搜帖。按 `feature/worker-concurrency` 的提交 `9fc3acc` 对接 API。
+这是 post_Agent Go 项目的中文社区前端。包含按关键词或 ID 找帖、帖子详情、登录注册、发帖、赞同反对、净得分和 AI 搜帖。
 
 ## Windows 本地联调
 
-1. 启动项目的 MySQL、Redis、Milvus、User 服务和 Go 网关，按后端项目说明填写配置。AI 搜帖还需要后端的模型及向量服务配置。Go 网关默认端口为 8081。
-2. 解压这个包。在解压目录打开 PowerShell，运行。
+用 Docker Compose 启动整套项目后，打开 [论坛首页](http://127.0.0.1:3002)。完整步骤见 [仓库启动说明](../README.md#windows-本地启动)。
 
-   ```powershell
-   node server.mjs
-   ```
-
-3. 在浏览器访问 [http://127.0.0.1:3000](http://127.0.0.1:3000)。首页可直接搜索帖子。登录测试账号后再发帖、投票或使用 AI 搜帖。
-
-只需要 Node.js，无需安装 npm 依赖。网关地址或前端端口不同时，可在启动前设置环境变量。
+只调试前端时，可以连接正在运行的 Go 网关，在 `post_agent_frontend` 目录用 Node.js 启动页面，无需安装 npm 依赖。
 
 ```powershell
-$env:BACKEND_URL = "http://127.0.0.1:8081"
-$env:FRONTEND_PORT = "3000"
 node server.mjs
 ```
 
-浏览器通过前端的 `/api/` 访问 Go 网关。Node 代理会保留请求方法、授权头和请求体，并直接转发 SSE 数据。双击 `public/index.html` 或访问 `http://127.0.0.1:3000/?mode=demo` 可以进入离线演示。演示中的帖子和回答都是示例，演示发帖和投票只保留在当前浏览器会话。
+Go 网关默认地址为 `http://127.0.0.1:8081`，前端默认端口为 `3002`。已有一个前端在用 `3002` 时，可指定另一个端口。访问地址以终端输出为准。
+
+```powershell
+$env:BACKEND_URL = "http://127.0.0.1:8081"
+$env:FRONTEND_PORT = "3003"
+node server.mjs
+```
+
+浏览器通过前端的 `/api/` 访问 Go 网关。Node 代理会保留请求方法、授权头和请求体，并转发 SSE 事件。双击 `public/index.html` 或打开 [离线演示](http://127.0.0.1:3002/?mode=demo) 可以查看示例数据。演示发帖和投票只保留在当前浏览器会话。
 
 ## 交互与接口
 
@@ -45,4 +44,4 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-示例配置使用 HTTP。正式对外开放前，为你的域名配置 HTTPS，再用该域名登录测试。只通过反向代理开放站点，Go 网关、MySQL、Redis 等端口按实际部署限制在本机或内网。AI 搜帖应该逐段显示，部署后确认代理保留了 `proxy_buffering off`。Go 网关的 `/metrics` 未包含在该站点代理中，部署监控时由内网采集。
+示例配置使用 HTTP。正式对外开放前，为你的域名配置 HTTPS，再用该域名登录测试。只通过反向代理开放站点，Go 网关、MySQL、Redis 等端口按实际部署限制在本机或内网。AI 搜帖通过 SSE 推送最终回答及引用。部署后确认代理保留了 `proxy_buffering off`，并检查回答和原帖链接能否正常显示。Go 网关的 `/metrics` 未包含在该站点代理中，部署监控时由内网采集。

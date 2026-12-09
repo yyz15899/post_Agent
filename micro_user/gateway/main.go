@@ -38,14 +38,19 @@ func main() {
 func run(ctx context.Context) error {
 
 	if err := godotenv.Load(".env"); err != nil {
-		return fmt.Errorf("加载配置: %w", err)
+		log.Printf("未加载 .env（容器/CI 环境走环境变量）: %v", err)
 	}
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
 		return errors.New("缺少 JWT_SECRET")
 	}
+	// grpc地址
+	usersvrAddr := os.Getenv("USERSVR_ADDR")
+	if usersvrAddr == "" {
+		usersvrAddr = "127.0.0.1:8973" // 本地 go run 的默认值
+	}
 
-	con, err := grpc.NewClient("127.0.0.1:8973", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	con, err := grpc.NewClient(usersvrAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return fmt.Errorf("初始化用户服务客户端: %w", err)
 	}
@@ -131,12 +136,18 @@ func run(ctx context.Context) error {
 	protected.POST("/agent/chat", middleware.Limit(10*time.Second, 3), agentHandler.AgentChat)
 	router.GET("/metrics", monitor.CountPendingPostVoteSyncTasks)
 
+	// 监听地址
+	listenAddr := os.Getenv("GATEWAY_ADDR")
+	if listenAddr == "" {
+		listenAddr = "127.0.0.1:8081"
+	}
 	server := &http.Server{
-		Addr:              "127.0.0.1:8081",
+		Addr:              listenAddr,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
 		return fmt.Errorf("监听网关地址: %w", err)
