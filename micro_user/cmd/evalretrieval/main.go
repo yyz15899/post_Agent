@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"micro_user/gateway/dao"
 	"micro_user/gateway/rag"
 	"os"
 	"strconv"
@@ -105,11 +104,11 @@ func main() {
 	}
 
 	//
-	err = dao.InitDB()
-	if err != nil {
-		log.Printf("DB初始化失败")
-		return
-	}
+	// err = dao.InitDB()
+	// if err != nil {
+	// 	log.Printf("DB初始化失败")
+	// 	return
+	// }
 
 	// 同步milvus 专用
 	// get failed_post
@@ -147,11 +146,24 @@ func main() {
 			log.Printf("获取Post文档失败")
 			return
 		}
+		expected := strconv.FormatInt(question.Expected, 10)
 		for _, doc := range docs {
-			if doc.Score() < *threshold {
+			pid := fmt.Sprint(doc.MetaData["post_id"])
+			score := doc.Score()
+
+			if score < *threshold {
+				if question.Expected > 0 && pid == expected {
+					log.Printf("预期帖被阈值过滤 题目=%q 帖子ID=%s 分数=%.6f",
+						question.Question, pid, score)
+				}
 				continue
 			}
-			cr.returned = append(cr.returned, fmt.Sprint(doc.MetaData["post_id"])) // 每道题的对应回答
+
+			cr.returned = append(cr.returned, pid)
+			if question.Expected == 0 {
+				log.Printf("负例误召回 题目=%q 帖子ID=%s 分数=%.4f 正文=%q",
+					question.Question, pid, score, doc.Content)
+			}
 		}
 		// 存入 "评卷机"
 		results = append(results, cr)
@@ -178,6 +190,7 @@ func main() {
 				hitK++
 				break
 			}
+
 		}
 	}
 	fmt.Printf("hit@1: %d/%d\nhit@k: %d/%d\n负例误召回: %d/%d\n", hit1, posNum, hitK, posNum, falsePos, negNum)
