@@ -1,0 +1,18 @@
+{"question": "储物柜里的物品最多可以免费存放多少小时？", "expected": 122}
+{"question": "想约一间会议室开会，最多能容纳几个人？", "expected": 123}
+{"question": "借用工具台的手电钻需要交多少押金？", "expected": 124}
+{"question": "末班车每天几点发车？", "expected": 125}
+{"question": "资料室一周里哪天不开放？", "expected": 126}
+{"question": "写爬虫抓多个网页时，怎么用 goroutine 并发加速？", "expected": 2}
+{"question": "转账扣款失败时怎么保证数据不出错？", "expected": 3}
+{"question": "站里有没有讲基于知识库做问答系统的帖子？", "expected": 4}
+{"question": "大模型是怎么决定调用外部工具的？", "expected": 5}
+{"question": "做冷萃咖啡时粉和水的比例怎么控制？", "expected": 6}
+{"question": "compose 网络里网关是怎么连到数据库的？", "expected": 140}
+{"question": "读书会报名的口令是什么？", "expected": 128}
+{"question": "AI 有没有可能取代人类的思考？", "expected": 9}
+{"question": "拿铁拉花应该怎么练习？", "expected": 0}
+{"question": "Python 的 GIL 是什么意思？", "expected": 0}
+{"question": "星巴克门店一般几点关门？", "expected": 0}
+{"question": "Kubernetes 集群应该怎么部署？", "expected": 0}
+{"question": "Kafka 和 RocketMQ 应该怎么选型？", "expected": 0}

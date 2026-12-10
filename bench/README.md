@@ -56,3 +56,56 @@ Remove-Item Env:VOTE_TOKEN
 - [历史结果](results/history)和[独立环境的 P0 联调](results/2026-11-28-p0)
 
 ![历史 Grafana 投票任务积压](results/history/grafana-worker-pending.png)
+
+## 检索评测（Agent search_posts 调参）
+
+Agent 的 `search_posts` 工具有两个硬编码参数：TopK（每次检索返回条数，`gateway/rag/retriever.go`）和相似度阈值（低于阈值的结果被过滤，`gateway/service/agent.go` 的 `minPostSimilarity`）。本节用固定试卷量化这两个参数的漏报与误报，让调参有数据依据。
+
+**考生是检索器（Milvus + 向量模型），不涉及大模型。**
+
+### 评测集
+
+`bench/eval_questions.jsonl`，18 题，一行一题：
+
+- **13 道正例**：`expected` 为答案帖 id，问法刻意改写、不带原词（测语义检索而非关键词匹配）。覆盖站内独立内容帖：星苔驿站 5 篇事实帖、goroutine 并发、MySQL 事务、RAG 原理、工具调用、冷萃咖啡、compose 部署、读书会口令等。
+- **5 道负例**：`expected` 为 0，站内没有答案，检索应当返回空。其中两道是边界陷阱：「Kubernetes 怎么部署」（站内只有 compose，语义相近）和「Kafka 选型」（站内只有 Redis）——专门测语义最近但内容不同时会不会误召回。
+
+### 指标
+
+| 指标 | 判据 | 衡量 |
+| --- | --- | --- |
+| hit@1 | 返回第 1 名 == expected | 排序质量 |
+| hit@k | expected 在返回的 k 条中任意位置 | 召回质量（决定 agent 能否作答） |
+| 负例误召回 | expected=0 的题返回非空 | 阈值过滤是否放进了不相关内容 |
+
+hit@k 低 = 漏报，agent 必然答不上或编造；误召回高 = 无关材料混进模型上下文，增加被带偏风险。
+
+### 使用方法
+
+```powershell
+# 全量重建向量索引（仅语料变化时需要，删除 post_docs 后从 MySQL 全量重新入库）
+go run ./cmd/evalretrieval -sync
+
+# 跑评测（默认 topk=2, threshold=0.4）
+go run ./cmd/evalretrieval
+
+# 对比组示例
+go run ./cmd/evalretrieval -topk 5 -threshold 0.45
+```
+
+评测脚本自带 sync 时会先删除 `post_docs` 再重建——collection 内容完全由 MySQL 推导，删除安全。
+
+### 实测结果（topk=2）
+
+| threshold | hit@1 | hit@k | 负例误召回 | 结论 |
+| --- | --- | --- | --- | --- |
+| 0.40（基线） | 11/13 | **13/13** | 2/5 | 召回满分 |
+| 0.45 | 11/13 | 11~13/13（两次运行不一致） | 1/5 | 卡在抖动区间，最差运行丢 2 题 |
+| 0.50 | 10/13 | 11/13 | 0/5 | 丢 2 题，换零误召回，不值 |
+
+**决策：维持 TopK=2、阈值 0.40。** hit@k 已满分，topk=5 无提升空间；收紧阈值到 0.45/0.50 会丢掉相似度在 0.40~0.50 区间的真答案，而多出的 1~2 个误召回由生成端兜底（系统提示词明确「候选帖子都与问题无关时省略引用标记」）。**基线即最优，agent.go 参数未改动。**
+
+### 两个发现
+
+1. **近似检索的非确定性**：同参数两次运行 hit@k 不同（0.45 组 11 vs 13），单次评测带噪声。这是 ANN 索引的固有特性，规模化后可考虑多次运行取均值。
+2. 命中判定依赖 Milvus 元数据里的 `post_id`，从 JSON 反序列化出来是 float64，需转字符串后再和 expected 比较，直接 `==` 比较恒为 false。
