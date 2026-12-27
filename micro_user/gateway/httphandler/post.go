@@ -129,8 +129,8 @@ func (p *PostHandler) VotePost(c *gin.Context) { // 只需要userid 不需要get
 	// 检查post是否存在
 	// 追踪
 	lookupCtx, lookupSpan := tracer.Start(ctx, "vote.post_lookup") // dao层
-	_, err = dao.GetPostByID(lookupCtx, pid)                       // 耗时点02(查存)	这里将父span传入,用于后续计时
-	lookupSpan.End()                                               // end到函数头部之间耗时被记录
+	err = dao.CheckPostExists(lookupCtx, pid)
+	lookupSpan.End()
 	if errors.Is(err, context.DeadlineExceeded) {
 		log.Printf("获取post信息超时,上下文关闭,%v", err)
 		c.JSON(http.StatusGatewayTimeout, gin.H{"msg": "上下文超时关闭"})
@@ -204,7 +204,7 @@ func (p *PostHandler) GetScoreByID(c *gin.Context) {
 		return
 	}
 	//查存
-	_, err = dao.GetPostByID(ctx, postid)
+	err = dao.CheckPostExists(ctx, postid)
 	switch {
 	case errors.Is(err, dao.ErrPostNotExist):
 		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"msg": "帖子不存在"})
@@ -242,7 +242,7 @@ func (p *PostHandler) GetMyVote(c *gin.Context) {
 		return
 	}
 	// 查存
-	_, err = dao.GetPostByID(ctx, postid)
+	err = dao.CheckPostExists(ctx, postid)
 	switch {
 	case errors.Is(err, dao.ErrPostNotExist):
 		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"msg": "帖子不存在"})
