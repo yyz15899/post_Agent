@@ -48,11 +48,13 @@ func TestVoteScriptRepeat(t *testing.T) {
 
 	})
 
-	if err := client.ZAdd(ctx, keys[1], redis.Z{
-		Member: "1", // 测试帖子 ID
-		Score:  0,
-	}).Err(); err != nil {
-		t.Fatalf("初始化测试帖子总分失败：%v", err)
+	const token = "test-restore-token"
+	if err := client.Set(ctx, lockKey, token, 30*time.Second).Err(); err != nil {
+		t.Fatalf("设置测试恢复锁失败：%v", err)
+	}
+	// 和线上一样从空快照开始，首次点赞应直接生效。
+	if result, err := restorePostVoteSnapshotScript.Run(ctx, client, restoreKeys, token, "1").Int64(); err != nil || result != 1 {
+		t.Fatalf("初始化空帖失败：result=%d err=%v", result, err)
 	}
 
 	// 重复点赞
@@ -152,9 +154,8 @@ func TestVoteScriptRepeat(t *testing.T) {
 		t.Fatalf("删除测试总分失败：removed=%d err=%v", removed, err)
 	}
 
-	const token = "test-restore-token"
-	if err := client.Set(ctx, lockKey, token, 30*time.Second).Err(); err != nil {
-		t.Fatalf("设置测试恢复锁失败：%v", err)
+	if result, err := restorePostVoteSnapshotScript.Run(ctx, client, restoreKeys, "stale", "1").Int64(); err != nil || result != 0 {
+		t.Fatalf("过期 token 不能恢复快照：result=%d err=%v", result, err)
 	}
 
 	// 参数依次是 token、帖子 ID、用户 ID、方向、版本。
@@ -180,4 +181,17 @@ func TestVoteScriptRepeat(t *testing.T) {
 		t.Fatalf("恢复后版本应为 5：version=%q err=%v", storedVersion, err)
 	}
 
+	// 赞踩抵消后，净票为 0 仍然可能有旧票。两份明细都丢失时不能当成空帖。
+	if delta, err := voteScript.Run(ctx, client, keys, "2", "1", -1, 1).Int64(); err != nil || delta != -1 {
+		t.Fatalf("新用户首次点踩失败：delta=%d err=%v", delta, err)
+	}
+	if err := client.Del(ctx, keys[0], keys[2]).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := voteScript.Run(ctx, client, keys, "1", "1", 1, 5).Err(); !redis.HasErrorPrefix(err, voteScoreCacheMiss) {
+		t.Fatalf("旧票重放应触发快照恢复：err=%v", err)
+	}
+	if err := client.ZScore(ctx, keys[1], "1").Err(); err != redis.Nil {
+		t.Fatalf("恢复前应先移除不可信的帖子总分：err=%v", err)
+	}
 }

@@ -41,12 +41,22 @@ if not currentVoteScore then
     return redis.error_reply('` + voteScoreCacheMiss + `')
 end
 
--- 判断是否有旧版本但没有旧方向(direction数据消失)
-local rawOldVersion = redis.call('HGET', KEYS[3], ARGV[1])
+-- 用户 ID 都是数字，版本哈希中保留 __count 记录应有的投票人数。
+-- 净票为 0 也可能是赞踩抵消。缺少人数（包括旧缓存）时，不能猜测是空帖。
+local fields = redis.call('HMGET', KEYS[3], '__count', ARGV[1])
+local expected = tonumber(fields[1])
+local rawOldVersion = fields[2]
 local rawOldDirection = redis.call('ZSCORE', KEYS[1], ARGV[1])
 
-if (rawOldVersion and not rawOldDirection)
+-- 两份明细同时少了同一个用户时，人数仍会相等，还要和预期人数比较。
+-- 哈希比方向集合多一个 __count 字段，每人最多贡献一分。
+if not expected
+    or redis.call('ZCARD', KEYS[1]) ~= expected
+    or redis.call('HLEN', KEYS[3]) ~= expected + 1
+    or math.abs(tonumber(currentVoteScore)) > expected
+    or (rawOldVersion and not rawOldDirection)
     or (rawOldDirection and not rawOldVersion) then
+    -- 恢复脚本只填补缺失的总分，先移除本帖的分数，让持锁者从 MySQL 重建。
     redis.call('ZREM', KEYS[2], ARGV[2])
     return redis.error_reply('` + voteScoreCacheMiss + `')
 end
@@ -76,7 +86,10 @@ if delta ~= 0 then
     redis.call('ZINCRBY', KEYS[2], delta, ARGV[2])      -- 帖子总票数的增量
 end
 
-redis.call('HSET',KEYS[3],ARGV[1],newVersion)
+-- HSET 仅在新增用户时返回 1，改票和同方向推进版本都不增加人数。
+if redis.call('HSET', KEYS[3], ARGV[1], newVersion) == 1 then
+    redis.call('HSET', KEYS[3], '__count', expected + 1)
+end
 return delta
 `)
 
@@ -124,6 +137,8 @@ for i = 3, #ARGV, 3 do
     redis.call('HSET', KEYS[3], ARGV[i], ARGV[i + 2])
 end
 
+-- 每条快照占三个参数。空帖也显式写入 0，第一票就能直接走增量更新。
+redis.call('HSET', KEYS[3], '__count', (#ARGV - 2) / 3)
 redis.call('ZADD', KEYS[2], score, ARGV[2])
 return 1
 `)
