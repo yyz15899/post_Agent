@@ -51,6 +51,15 @@ func CreatePost(c context.Context, id int64, Title, Content string) (int64, erro
 	return P.Id, nil
 }
 
+// CheckPostExists 只取主键，避免把 TEXT 正文传到网关。只有查无此行才映射为 404。
+func CheckPostExists(ctx context.Context, postID int64) error {
+	err := DB.WithContext(ctx).Select("id").Where("id = ?", postID).Take(&model.Post{}).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrPostNotExist
+	}
+	return err
+}
+
 func GetPostByID(c context.Context, postid int64) (*model.Post, error) {
 	var post model.Post
 
